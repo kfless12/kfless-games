@@ -336,6 +336,16 @@ otherwise say how to rank co-eliminated entries; this is the rule.
   prompt shown to the admin. Head-to-head is a mini-table of wins among the
   entries tied on wins, not a pairwise comparison — pairwise is not transitive,
   and three entries can beat each other in a cycle.
+- **A win belongs to whoever was reported as the winner**, not to whoever has
+  the higher score. The result form asks who won and treats scores as optional,
+  so the winner is the fact and the scores feed only the differential. Counting
+  wins from the scores paid the wrong team whenever someone typed 5–5, or the
+  cups the wrong way round, while the match card still ticked the real winner.
+- Because the differential is a tie-breaker, a round-robin result is refused if
+  its scores contradict its winner — the winner on the lower score — or if only
+  one of the two is filled in (a blank would count as zero). Level scores with a
+  winner named are accepted. Brackets do not check scores; they only display
+  them.
 - Placement = standings order. It is recorded so a round robin can say who won
   it, and so §6.5's 1st- and 2nd-place tie-breakers keep working across formats.
 - **Points do not come from placement.** A round robin pays `points_per_win` for
@@ -457,6 +467,9 @@ rename the team afterwards.
 - Because assignment is optional, captains keep their rights unconditionally. An entry with nobody assigned behaves exactly as it did before, and can never become a match nobody is able to score.
 - Every submission records the submitter in `audit_log`.
 - **Every completed match is editable.** Tap it, change the result, save.
+- **A refused submission changes nothing.** If an edit is turned down — an entry
+  that is not in the match, scores that contradict the winner — the result that
+  was already there stands, along with everything downstream of it.
 - **Undo:** clears the match result, recursively clears downstream bracket slots that were populated by it, resets those matches to `PENDING`, and removes the match from the queue's completed set.
 - Because points are computed from `game_results` and standings from match rows, no points arithmetic needs unwinding. This is the payoff for the "derived, never mutated" rule.
 - Editing a result after a game is `COMPLETE` requires the admin to re-mark the game complete, which recomputes `game_results`.

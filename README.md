@@ -487,6 +487,16 @@ and the 1st/2nd-place tie-breakers keep working — but placement pays nothing.
 `points_matrix` is unused for that format, and the admin form asks for whichever
 field the chosen format actually uses.
 
+**In a round robin the declared winner is the win.** The form asks who won and
+treats cups as optional, so wins are counted from that tick, not by comparing
+the scores — 5–5 with a winner named is a win, not a draw. The scores feed only
+the differential tie-breaker, which is why a round-robin result is refused if
+they contradict the winner or only one is filled in. A bracket never reads the
+scores, so it does not check them.
+
+A refused submission changes nothing: validation runs before the old result is
+taken back, so an edit that is turned down leaves the existing result standing.
+
 Global tie-breakers run in SPEC.md §6.5 order: total points, 1st places, 2nd
 places, round-robin head-to-head, then an admin override that requires a reason.
 Head-to-head is a mini-table within each tied group rather than a pairwise

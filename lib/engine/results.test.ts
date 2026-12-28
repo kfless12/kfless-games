@@ -691,6 +691,58 @@ describe('editing a result', () => {
   });
 });
 
+describe('a refused result changes nothing', () => {
+  /*
+   * reportMatchResult used to undo the old result first and validate the new
+   * one second. A refusal returned an error and committed the undo anyway, so
+   * "that entry is not in this match" also quietly deleted the result it had
+   * just declined to replace, and everything downstream of it.
+   */
+  it('leaves the old result standing when an edit names an entry that is not in the match', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const ready = await readyMatches(client, gameId);
+      const [first, other] = ready;
+      const [winner] = first.entry_ids as [string, string];
+      const stranger = (other.entry_ids as [string, string])[0];
+
+      const reported = await reportMatchResult(admin, { matchId: first.id, winnerEntryId: winner });
+      assert.ok(reported.ok, !reported.ok ? reported.error : '');
+
+      const slotsBefore = await filledSlots(client, gameId);
+      const statusesBefore = await statuses(client, gameId);
+      assert.equal(statusesBefore.get(`${first.bracket}-${first.round}-${first.slot}`), 'COMPLETE');
+
+      const refused = await reportMatchResult(admin, { matchId: first.id, winnerEntryId: stranger });
+      assert.equal(refused.ok, false, 'an entry from another match cannot win this one');
+
+      assert.deepEqual(await filledSlots(client, gameId), slotsBefore, 'downstream slots moved');
+      assert.deepEqual(await statuses(client, gameId), statusesBefore, 'a match changed status');
+
+      const stillWon = await client.query(
+        'select entry_id from match_participants where match_id = $1 and is_winner',
+        [first.id],
+      );
+      assert.equal(stillWon.rows[0]?.entry_id, winner, 'the original winner should still stand');
+    });
+  });
+
+  it('does not police the scores of a bracket match, where they are only displayed', async () => {
+    await withGame('SINGLE_ELIM', 1, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [winner, loser] = first.entry_ids as [string, string];
+
+      // Lower is better in some games — a timed leg, say. A bracket never reads
+      // the number, so it has no business refusing it.
+      const outcome = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 41, [loser]: 58 },
+      });
+      assert.ok(outcome.ok, !outcome.ok ? outcome.error : '');
+    });
+  });
+});
+
 describe('round robin scores by wins, not placement (SPEC.md §6.3)', () => {
   /** Plays all six matches so the given team order finishes 3-0, 2-1, 1-2, 0-3. */
   async function playRoundRobin(client: import('pg').PoolClient, gameId: string) {
@@ -799,6 +851,145 @@ describe('round robin scores by wins, not placement (SPEC.md §6.3)', () => {
         rows.rows.map((r) => r.points_awarded),
         [30, 20, 10, 0],
         'wins x 10, not the placement matrix',
+      );
+    });
+  });
+
+  /*
+   * The tick is the fact; the cups are colour. Level cups with a winner named
+   * used to read as six draws: nobody won anything, the table was four entries
+   * level on zero, and the game demanded a coin flip to pay out nothing.
+   */
+  it('pays the declared winner when the cups are level', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      await client.query('update games set points_per_win = 50 where id = $1', [gameId]);
+
+      const rows = await client.query(
+        `select m.id, array_agg(mp.entry_id order by mp.slot) as ids,
+                array_agg(e.team_id order by mp.slot) as teams
+         from matches m
+         join match_participants mp on mp.match_id = m.id
+         join entries e on e.id = mp.entry_id
+         where m.game_id = $1 group by m.id`,
+        [gameId],
+      );
+      const teamIds = [...new Set(rows.rows.flatMap((r) => r.teams as string[]))].sort();
+      const rank = new Map(teamIds.map((teamId, index) => [teamId, index]));
+
+      for (const row of rows.rows) {
+        const [entryA, entryB] = row.ids as [string, string];
+        const [teamA, teamB] = row.teams as [string, string];
+        const winner = rank.get(teamA)! < rank.get(teamB)! ? entryA : entryB;
+        const outcome = await reportMatchResult(admin, {
+          matchId: row.id,
+          winnerEntryId: winner,
+          scores: { [entryA]: 5, [entryB]: 5 },
+        });
+        assert.ok(outcome.ok, !outcome.ok ? outcome.error : '');
+      }
+
+      const outcome = await completeGame(admin, gameId);
+      assert.ok(outcome.ok, !outcome.ok ? outcome.error : '');
+
+      const results = await client.query(
+        `select e.team_id, r.points_awarded
+         from game_results r join entries e on e.id = r.entry_id
+         where r.game_id = $1 order by r.placement`,
+        [gameId],
+      );
+      assert.deepEqual(
+        results.rows.map((r) => r.points_awarded),
+        [150, 100, 50, 0],
+        'three, two, one and no wins at 50 a win',
+      );
+      assert.deepEqual(
+        results.rows.map((r) => r.team_id),
+        teamIds,
+        'the team that won all three is first',
+      );
+    });
+  });
+
+  it('refuses a winner on the lower score, and stores nothing', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [winner, loser] = first.entry_ids as [string, string];
+
+      const refused = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 4, [loser]: 10 },
+      });
+      assert.equal(refused.ok, false);
+      assert.ok(!refused.ok && /lower score/.test(refused.error), !refused.ok ? refused.error : '');
+
+      const after = await client.query(
+        `select m.status::text as status,
+                (select count(*)::int from match_participants mp
+                  where mp.match_id = m.id and (mp.is_winner is not null or mp.score is not null)) as written
+         from matches m where m.id = $1`,
+        [first.id],
+      );
+      assert.deepEqual(after.rows[0], { status: 'READY', written: 0 });
+
+      // The same match, put right, goes through — so the refusal was about the
+      // scores and not about the match.
+      const accepted = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 4 },
+      });
+      assert.ok(accepted.ok, !accepted.ok ? accepted.error : '');
+    });
+  });
+
+  it('refuses half a score', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [winner] = first.entry_ids as [string, string];
+
+      const refused = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10 },
+      });
+      assert.equal(refused.ok, false);
+      assert.ok(!refused.ok && /both scores/.test(refused.error), !refused.ok ? refused.error : '');
+    });
+  });
+
+  it('keeps the old result when an edit is refused for its scores', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [winner, loser] = first.entry_ids as [string, string];
+
+      const reported = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 6 },
+      });
+      assert.ok(reported.ok, !reported.ok ? reported.error : '');
+
+      const refused = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: loser,
+        scores: { [winner]: 10, [loser]: 6 },
+      });
+      assert.equal(refused.ok, false, 'the new winner has the lower score');
+
+      const after = await client.query(
+        `select m.status::text as status, mp.entry_id, mp.score, mp.is_winner
+         from matches m join match_participants mp on mp.match_id = m.id
+         where m.id = $1 order by mp.is_winner desc`,
+        [first.id],
+      );
+      assert.deepEqual(
+        after.rows,
+        [
+          { status: 'COMPLETE', entry_id: winner, score: 10, is_winner: true },
+          { status: 'COMPLETE', entry_id: loser, score: 6, is_winner: false },
+        ],
+        'the result that was there before the refused edit',
       );
     });
   });

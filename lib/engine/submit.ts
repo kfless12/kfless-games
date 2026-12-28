@@ -8,6 +8,7 @@ import {
   computeStandings,
   generateRoundRobin,
   resolveRoundRobin,
+  roundRobinScoreProblem,
   type RoundRobinResult,
 } from '@/lib/engine/round-robin';
 
@@ -171,20 +172,43 @@ export async function reportMatchResult(
       return { ok: false as const, error: 'This match is still waiting for both entries.' };
     }
 
-    const wasEdit = match.status === 'COMPLETE';
-
-    // An edit has to take back whatever the old result sent onward before the
-    // new one is applied. SPEC.md §8.
-    if (wasEdit) {
-      await undoMatchResult(tx, match.id);
-    }
-
+    /*
+     * Everything that can refuse the result is checked BEFORE anything is
+     * written. Returning an error from this callback does not roll the
+     * transaction back — only a throw does — so a refusal that came after the
+     * undo below committed the undo: "that entry is not in this match" also
+     * deleted the result it had just declined to replace, and every match
+     * downstream of it.
+     */
     const winnerEntryId = input.winnerEntryId ?? winnerFromScores(present, input.scores);
     if (!winnerEntryId) {
       return { ok: false as const, error: 'Say who won.' };
     }
     if (!present.some((participant) => participant.entryId === winnerEntryId)) {
       return { ok: false as const, error: 'That entry is not in this match.' };
+    }
+
+    // A round robin's scores feed its differential tie-breaker (SPEC.md §6.3),
+    // so they have to agree with the winner. A bracket only displays them.
+    if (game.format === 'ROUND_ROBIN') {
+      const scoreOf = (entryId: string | null) => {
+        const score = entryId ? input.scores?.[entryId] : undefined;
+        return typeof score === 'number' ? score : null;
+      };
+      const loser = present.find((participant) => participant.entryId !== winnerEntryId);
+      const problem = roundRobinScoreProblem({
+        winnerScore: scoreOf(winnerEntryId),
+        loserScore: scoreOf(loser?.entryId ?? null),
+      });
+      if (problem) return { ok: false as const, error: problem };
+    }
+
+    const wasEdit = match.status === 'COMPLETE';
+
+    // An edit has to take back whatever the old result sent onward before the
+    // new one is applied. SPEC.md §8. Nothing below this line may refuse.
+    if (wasEdit) {
+      await undoMatchResult(tx, match.id);
     }
 
     for (const participant of participants) {
@@ -529,13 +553,21 @@ async function roundRobinResults(
     let scoreA = scoreFor(a);
     let scoreB = scoreFor(b);
 
-    // With no scores entered, synthesise 1-0 from the winner so wins still count.
+    // With no scores entered, a win counts as 1-0, so the differential still
+    // separates a team that won from one that lost.
     if (scoreA === 0 && scoreB === 0 && winnerId) {
       scoreA = winnerId === a ? 1 : 0;
       scoreB = winnerId === b ? 1 : 0;
     }
 
-    results.push({ matchKey: generatedMatch.key, scores: [scoreA, scoreB] });
+    results.push({
+      matchKey: generatedMatch.key,
+      scores: [scoreA, scoreB],
+      // The stored winner decides the win, not a comparison of the scores — the
+      // same fact the match card ticks and loadHeadToHead() counts, so the
+      // table, the card and the leaderboard cannot disagree about who won.
+      winner: winnerId === a ? 0 : winnerId === b ? 1 : null,
+    });
   }
 
   return results;

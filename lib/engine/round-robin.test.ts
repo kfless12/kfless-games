@@ -5,6 +5,7 @@ import {
   computeStandings,
   generateRoundRobin,
   resolveRoundRobin,
+  roundRobinScoreProblem,
   type RoundRobinResult,
 } from './round-robin';
 
@@ -319,5 +320,146 @@ describe('a head-to-head cycle', () => {
     const first = resolveRoundRobin(FOUR, matches, results).placements.map((p) => p.entryId);
     const second = resolveRoundRobin(FOUR, matches, results).placements.map((p) => p.entryId);
     assert.deepEqual(first, second);
+  });
+});
+
+/** Helper: a result that names its winner, as a submitted match does. */
+function declared(
+  matches: ReturnType<typeof generateRoundRobin>,
+  winner: string,
+  loser: string,
+  winnerScore: number,
+  loserScore: number,
+): RoundRobinResult {
+  const match = matches.find(
+    (m) => m.participants.includes(winner) && m.participants.includes(loser),
+  )!;
+  const forwards = match.participants[0] === winner;
+  return {
+    matchKey: match.key,
+    scores: forwards ? [winnerScore, loserScore] : [loserScore, winnerScore],
+    winner: forwards ? 0 : 1,
+  };
+}
+
+/*
+ * The match form asks "who won?" and treats cups as optional. So the declared
+ * winner is the fact and the scores are colour: someone typing 5-5, or the cups
+ * the wrong way round, has still said who won. Counting the win from the scores
+ * instead paid the points to the wrong team while the match card showed a tick
+ * next to the right one.
+ */
+describe('a declared winner decides the win', () => {
+  const matches = generateRoundRobin(FOUR);
+
+  it('credits the declared winner when the scores are level', () => {
+    const table = computeStandings(FOUR, matches, [declared(matches, 'A', 'B', 5, 5)]);
+    const byId = new Map(table.map((row) => [row.entryId, row]));
+
+    assert.deepEqual(
+      { wins: byId.get('A')!.wins, losses: byId.get('A')!.losses },
+      { wins: 1, losses: 0 },
+    );
+    assert.deepEqual(
+      { wins: byId.get('B')!.wins, losses: byId.get('B')!.losses },
+      { wins: 0, losses: 1 },
+    );
+  });
+
+  it('credits the declared winner even when the scores point the other way', () => {
+    // Cups typed backwards. The winner is still the winner; the differential is
+    // what was typed, because that is the only record of it.
+    const table = computeStandings(FOUR, matches, [declared(matches, 'A', 'B', 3, 10)]);
+    const byId = new Map(table.map((row) => [row.entryId, row]));
+
+    assert.equal(byId.get('A')!.wins, 1);
+    assert.equal(byId.get('B')!.wins, 0);
+    assert.equal(byId.get('B')!.losses, 1);
+    assert.equal(byId.get('A')!.differential, -7);
+  });
+
+  it('pays every win in a table where no score separates anyone', () => {
+    // Six results, every one of them 0-0 with a winner named. Scores alone see
+    // six draws and four entries on zero wins.
+    const results = [
+      declared(matches, 'A', 'B', 0, 0),
+      declared(matches, 'A', 'C', 0, 0),
+      declared(matches, 'A', 'D', 0, 0),
+      declared(matches, 'B', 'C', 0, 0),
+      declared(matches, 'B', 'D', 0, 0),
+      declared(matches, 'C', 'D', 0, 0),
+    ];
+    const { placements, standings, unresolvedTies } = resolveRoundRobin(FOUR, matches, results);
+
+    assert.deepEqual(placements.map((p) => p.entryId), ['A', 'B', 'C', 'D']);
+    assert.deepEqual(standings.map((row) => row.wins), [3, 2, 1, 0]);
+    assert.deepEqual(unresolvedTies, [], 'nobody is level, so no coin flip');
+  });
+
+  it('uses the declared winner in the head-to-head mini-table too', () => {
+    // A and B both finish 2-1, and A has much the better differential. B beat
+    // A, declared on level cups — head-to-head has to see that win. Read off
+    // the scores it is a draw, B is 1-1-1, and A finishes above the team that
+    // beat it.
+    const results = [
+      declared(matches, 'B', 'A', 5, 5),
+      declared(matches, 'A', 'C', 10, 0),
+      declared(matches, 'A', 'D', 10, 0),
+      declared(matches, 'C', 'B', 1, 0),
+      declared(matches, 'B', 'D', 2, 1),
+      declared(matches, 'D', 'C', 1, 0),
+    ];
+    const { placements, standings, unresolvedTies } = resolveRoundRobin(FOUR, matches, results);
+    const byId = new Map(standings.map((row) => [row.entryId, row]));
+
+    assert.equal(byId.get('A')!.wins, 2, 'A should be 2-1');
+    assert.equal(byId.get('B')!.wins, 2, 'B should be 2-1');
+    assert.ok(
+      byId.get('A')!.differential > byId.get('B')!.differential,
+      'A should have the better differential, so only head-to-head can put B first',
+    );
+
+    assert.deepEqual(placements.map((p) => p.entryId), ['B', 'A', 'D', 'C']);
+    assert.deepEqual(unresolvedTies, []);
+  });
+
+  it('still reads the winner off the scores when none was declared', () => {
+    const table = computeStandings(FOUR, matches, [score(matches, 'A', 'B', 10, 4)]);
+    const byId = new Map(table.map((row) => [row.entryId, row]));
+    assert.equal(byId.get('A')!.wins, 1);
+    assert.equal(byId.get('B')!.losses, 1);
+  });
+
+  it('treats an undeclared level score as a draw, with no win for anyone', () => {
+    const table = computeStandings(FOUR, matches, [score(matches, 'A', 'B', 7, 7)]);
+    const byId = new Map(table.map((row) => [row.entryId, row]));
+    assert.equal(byId.get('A')!.wins + byId.get('B')!.wins, 0);
+    assert.equal(byId.get('A')!.losses + byId.get('B')!.losses, 0);
+  });
+});
+
+describe('roundRobinScoreProblem', () => {
+  it('accepts no scores at all — cups are optional', () => {
+    assert.equal(roundRobinScoreProblem({ winnerScore: null, loserScore: null }), null);
+  });
+
+  it('accepts a winner on the higher score, or level', () => {
+    assert.equal(roundRobinScoreProblem({ winnerScore: 10, loserScore: 4 }), null);
+    assert.equal(roundRobinScoreProblem({ winnerScore: 6, loserScore: 6 }), null);
+    assert.equal(roundRobinScoreProblem({ winnerScore: 1, loserScore: 0 }), null);
+  });
+
+  it('refuses a winner on the lower score', () => {
+    // Either the wrong side was ticked or the cups are backwards. Both feed the
+    // differential tie-breaker, so it has to be put right rather than stored.
+    assert.match(roundRobinScoreProblem({ winnerScore: 4, loserScore: 10 }) ?? '', /lower score/);
+    assert.match(roundRobinScoreProblem({ winnerScore: 0, loserScore: 1 }) ?? '', /lower score/);
+  });
+
+  it('refuses half a score', () => {
+    // A blank counts as zero in the differential, so "10 and blank" would be
+    // stored as a 10-0 nobody played.
+    assert.match(roundRobinScoreProblem({ winnerScore: 10, loserScore: null }) ?? '', /both/);
+    assert.match(roundRobinScoreProblem({ winnerScore: null, loserScore: 3 }) ?? '', /both/);
   });
 });

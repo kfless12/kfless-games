@@ -61,7 +61,56 @@ export type RoundRobinResult = {
   matchKey: string;
   /** Score per participant, in the same order as the match's participants. */
   scores: [number, number];
+  /**
+   * Index of the participant who was declared the winner, when the result came
+   * with one. It decides the win; the scores then only feed the differential.
+   *
+   * The match form asks "who won?" and treats cups as optional, so the tick is
+   * the fact and the cups are colour. Reading the win off the scores instead
+   * paid the wrong team whenever someone typed 5-5, or the cups backwards, or
+   * only one of them — while the match card went on showing the tick beside the
+   * team that actually won.
+   *
+   * Left out, the higher score wins and a level score is a draw.
+   */
+  winner?: 0 | 1 | null;
 };
+
+/** Who won a result: the declared winner if there is one, else the higher score. */
+function winnerIndexOf(result: RoundRobinResult): 0 | 1 | null {
+  if (result.winner === 0 || result.winner === 1) return result.winner;
+
+  const [scoreA, scoreB] = result.scores;
+  if (scoreA > scoreB) return 0;
+  if (scoreB > scoreA) return 1;
+  return null;
+}
+
+/**
+ * Why a round-robin result cannot be stored as entered, or null when it can.
+ *
+ * Only round robin checks this. Its scores are load-bearing — the differential
+ * is tie-breaker 2 in SPEC.md §6.3 and reads higher-is-better — where a bracket
+ * only ever displays them.
+ *
+ * Level scores with a winner named are fine: that is a tie settled some other
+ * way, and the win still counts.
+ */
+export function roundRobinScoreProblem(input: {
+  winnerScore: number | null;
+  loserScore: number | null;
+}): string | null {
+  const { winnerScore, loserScore } = input;
+  if (winnerScore === null && loserScore === null) return null;
+
+  if (winnerScore === null || loserScore === null) {
+    return 'Enter both scores, or leave both blank.';
+  }
+  if (winnerScore < loserScore) {
+    return 'The winner has the lower score. Check who won, or swap the scores.';
+  }
+  return null;
+}
 
 export type Standing = {
   entryId: string;
@@ -114,10 +163,11 @@ export function computeStandings(
 
     // A draw leaves both without a win. SPEC.md §6.3 does not mention draws;
     // cup games do not produce them, and the tie-breakers handle equal records.
-    if (scoreA > scoreB) {
+    const winner = winnerIndexOf(result);
+    if (winner === 0) {
       rowA.wins += 1;
       rowB.losses += 1;
-    } else if (scoreB > scoreA) {
+    } else if (winner === 1) {
       rowB.wins += 1;
       rowA.losses += 1;
     }
@@ -248,10 +298,10 @@ function miniTableWins(
     const [a, b] = match.participants;
     if (!inGroup.has(a) || !inGroup.has(b)) continue;
 
-    const [scoreA, scoreB] = result.scores;
-    if (scoreA === scoreB) continue;
+    const winnerIndex = winnerIndexOf(result);
+    if (winnerIndex === null) continue;
 
-    const winner = scoreA > scoreB ? a : b;
+    const winner = winnerIndex === 0 ? a : b;
     wins.set(winner, (wins.get(winner) ?? 0) + 1);
   }
 
