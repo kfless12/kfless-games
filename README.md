@@ -13,6 +13,67 @@ with a managed Postgres (SPEC.md §16) — see
 [Hosting: Cloudflare Workers](#hosting-cloudflare-workers). The `Dockerfile`
 is the full local run and the fallback host.
 
+## Running the event — the short version
+
+Everything below is explained further down; this is the order to do it in.
+
+**Once, before anyone gets a link**
+
+1. Put the real roster in `scripts/seed-data.ts`: 17 names and emails, the 4
+   teams, who captains which, and who is the admin.
+2. Migrate the live database and load the roster. Use the **direct**
+   (non-pooling) URL for both:
+
+   ```bash
+   DATABASE_URL='<direct url>' npm run db:migrate
+   ```
+
+   ```bash
+   DATABASE_URL='<direct url>' npm run db:reset
+   ```
+
+   `db:reset` wipes the whole event — roster, links, photos, games, results.
+   It is for now. After people have filled in cards, fix things in the app
+   instead: a name or email at `/admin/players/<id>`, the pick order on
+   `/draft`.
+3. Deploy with `npm run cf:deploy`.
+4. Read your own admin link out of the database
+   ([Getting in as admin](#getting-in-as-admin-once-it-is-deployed)) and open
+   it on the real hostname.
+5. On `/admin`, tap **Email** on each row. It opens your mail app with that
+   person's link and backup code written out.
+
+**Before the draft**
+
+6. `/admin` shows whose card is unfinished. Their own dashboard nags them too.
+7. On `/draft`, put the teams in the pick order you decided and save. It locks
+   when the draft starts.
+8. Tap **Start the draft**. Boards that are already open go live by themselves.
+
+**Each day**
+
+9. Back up before the first game and after the last:
+
+   ```bash
+   DATABASE_URL='<direct url>' npm run db:backup
+   ```
+
+10. Add the day's games in `/admin/games` and tap **Schedule** on each. For
+    beer pong, captains tap **Set lineups** on the game's page.
+11. Captains start matches from the queue and report them. When a game is all
+    played, **Open** it and tap **Mark complete & score** — that is what puts
+    its points on the board.
+12. Wrong result: **Fix this result** on the match. Wrong table: edit the
+    game's station and its matches move with it.
+
+**Check once, well ahead**
+
+- The Cloudflare plan. The Free plan allows 10 ms of CPU per request and
+  100,000 requests a day ([Costs and limits](#costs-and-limits)).
+- That the Postgres provider's free tier does not expire mid-event.
+- The whole thing, locally: `npm run db:demo`, then `npm run db:dry-run`, and
+  click through it.
+
 ## Stack
 
 Next.js 16 (App Router) · TypeScript · Tailwind v4 · PostgreSQL 17 · Drizzle · Docker
