@@ -213,6 +213,13 @@ player still subs in freely.
 Advancement pointers, for brackets only:
 `winner_to_match_id`, `winner_to_slot`, `loser_to_match_id`, `loser_to_slot`.
 
+`station` is copied from the game when the matches are generated, and it is what
+the queue groups by. A station belongs to a game (§7.1: "the games assigned to
+it"), so **editing a game's station moves all of its matches with it**. It used
+to change the label on the game and nothing else: the queue kept the old table,
+and rebuilding the bracket is refused once anything has been played — so "it is
+raining, beer pong is in the garage now" could not be done at all.
+
 ### 4.6 `match_participants`
 
 `id`, `match_id`, `entry_id` (nullable — empty bracket slots), `slot` (int), `score` (int null), `rank` (int null), `is_winner` (bool null).

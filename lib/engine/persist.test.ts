@@ -5,7 +5,7 @@ import { config as loadEnv } from 'dotenv';
 import { Pool } from 'pg';
 
 import { generateBracket } from './bracket';
-import { scheduleGame, unscheduleGame } from './persist';
+import { restationMatches, scheduleGame, unscheduleGame } from './persist';
 import { requireSeededRoster } from '@/lib/db/require-seeded';
 
 loadEnv({ path: ['.env.local', '.env'], quiet: true });
@@ -356,6 +356,72 @@ describe('unscheduleGame', () => {
         [gameId],
       );
       assert.equal(left.rows[0].n, 3, 'nothing deleted');
+    });
+  });
+});
+
+/*
+ * matches.station is copied from the game when the bracket is built, and the
+ * queue reads it off the match. So editing the game's station afterwards moved
+ * nothing: the queue went on listing the old table, and the only fix was to
+ * rebuild the bracket — which is refused as soon as one match has been played.
+ * "It started raining, beer pong is in the garage now" has to be a text field.
+ */
+describe('restationMatches', () => {
+  const stationsOf = async (client: import('pg').PoolClient, gameId: string) =>
+    (
+      await client.query(
+        'select distinct coalesce(station, \'<none>\') as station from matches where game_id = $1 order by 1',
+        [gameId],
+      )
+    ).rows.map((row) => row.station as string);
+
+  it('moves every match of the game, played or not', async () => {
+    await withScheduledGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      assert.deepEqual(await stationsOf(client, gameId), ['<none>'], 'built with no station');
+
+      const moved = await restationMatches(gameId, 'Garage');
+      assert.equal(moved, 15);
+      assert.deepEqual(await stationsOf(client, gameId), ['Garage']);
+
+      // And again, so it is the new value being written rather than a first fill.
+      await restationMatches(gameId, 'Patio');
+      assert.deepEqual(await stationsOf(client, gameId), ['Patio']);
+    });
+  });
+
+  it('can clear the station', async () => {
+    await withScheduledGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      await restationMatches(gameId, 'Lawn');
+      assert.deepEqual(await stationsOf(client, gameId), ['Lawn']);
+
+      await restationMatches(gameId, null);
+      assert.deepEqual(await stationsOf(client, gameId), ['<none>']);
+    });
+  });
+
+  it('leaves every other game where it was', async () => {
+    await withScheduledGame('ROUND_ROBIN', 1, async (client, otherId) => {
+      await restationMatches(otherId, 'Kitchen');
+
+      // A second game on the same connection — the pool here holds one, so
+      // nesting withScheduledGame would wait on itself for ever.
+      const second = await client.query(
+        `insert into games (name, format, entries_per_team, points_matrix, status)
+         values ('__test__ restation second', 'SINGLE_ELIM', 1, '{"1":100}'::jsonb, 'DRAFT')
+         returning id`,
+      );
+      const secondId = second.rows[0].id as string;
+      try {
+        const scheduled = await scheduleGame(secondId);
+        assert.ok(scheduled.ok, !scheduled.ok ? scheduled.error : '');
+
+        await restationMatches(secondId, 'Driveway');
+        assert.deepEqual(await stationsOf(client, secondId), ['Driveway']);
+        assert.deepEqual(await stationsOf(client, otherId), ['Kitchen']);
+      } finally {
+        await client.query('delete from games where id = $1', [secondId]).catch(() => {});
+      }
     });
   });
 });

@@ -7,7 +7,7 @@ import { recordAudit } from '@/lib/audit';
 import { identify, isAdmin } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { gameResults, games, matches } from '@/lib/db/schema';
-import { scheduleGame, unscheduleGame } from '@/lib/engine/persist';
+import { restationMatches, scheduleGame, unscheduleGame } from '@/lib/engine/persist';
 import { parseGameForm } from '@/lib/games';
 import { isUuid } from '@/lib/uuid';
 
@@ -92,9 +92,15 @@ export async function updateGame(
       format: before.format,
       entriesPerTeam: before.entriesPerTeam,
       pointsMatrix: before.pointsMatrix,
+      station: before.station,
     },
     after: { ...parsed.game },
   });
+
+  // The queue reads the station off each match, not off the game, so a game
+  // that has already been scheduled has to take its matches with it.
+  const stationChanged = (before.station ?? null) !== (parsed.game.station ?? null);
+  const matchesMoved = stationChanged ? await restationMatches(gameId, parsed.game.station) : 0;
 
   // Changing the format or entry count invalidates a generated bracket.
   const shapeChanged =
@@ -124,6 +130,10 @@ export async function updateGame(
   revalidate();
   revalidatePath('/games');
   revalidatePath(`/games/${gameId}`);
+  if (matchesMoved > 0) {
+    revalidatePath('/queue');
+    revalidatePath('/');
+  }
 
   if (shapeChanged && before.status !== 'DRAFT') {
     return {
@@ -135,6 +145,15 @@ export async function updateGame(
     return {
       error: null,
       notice: 'Saved. The points changed, so the old scores were dropped — mark it complete again to rescore.',
+    };
+  }
+
+  if (matchesMoved > 0) {
+    return {
+      error: null,
+      notice: `Saved. Its ${matchesMoved} match${matchesMoved === 1 ? '' : 'es'} moved to ${
+        parsed.game.station ?? 'no station'
+      } in the queue.`,
     };
   }
 

@@ -262,6 +262,25 @@ async function writeFfa(
   return 1;
 }
 
+/**
+ * Moves every match of a game to a new station. Returns how many moved.
+ *
+ * matches.station is a copy taken when the tournament is generated, and it is
+ * what the queue groups by. Without this, changing a game's station after it
+ * was scheduled changed the label on the game and nothing else — the queue kept
+ * the old table, and rebuilding the bracket is refused once anything has been
+ * played. Stations are per game here (SPEC.md §7.1: "the games assigned to
+ * it"), so every match moves, including finished ones.
+ */
+export async function restationMatches(gameId: string, station: string | null): Promise<number> {
+  const moved = await getDb()
+    .update(matches)
+    .set({ station })
+    .where(eq(matches.gameId, gameId))
+    .returning({ id: matches.id });
+  return moved.length;
+}
+
 /** Clears a game's generated tournament, refusing if anything has been played. */
 export async function unscheduleGame(gameId: string): Promise<ScheduleOutcome> {
   const db = getDb();

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 
 import { FORMAT_LABELS, type GameFormat, scoresByWins } from '@/lib/games';
@@ -81,6 +82,12 @@ export function GameRow({ game }: { game: GameRowData }) {
       )}
 
       <div className="flex flex-wrap gap-2">
+        {/* Where its results are reported and it is marked complete. */}
+        {game.matchCount > 0 && (
+          <Link href={`/games/${game.id}`} className="btn btn-primary">
+            Open
+          </Link>
+        )}
         <form action={scheduleAction}>
           <input type="hidden" name="gameId" value={game.id} />
           <button type="submit" disabled={schedulePending} className={BUTTON}>
