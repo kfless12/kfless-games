@@ -21,6 +21,10 @@ Everything below is explained further down; this is the order to do it in.
 
 1. Put the real roster in `scripts/seed-data.ts`: 17 names and emails, the 4
    teams, who captains which, and who is the admin.
+
+   That file is tracked by git. **If the GitHub repository is public,
+   committing it publishes 17 people's names and email addresses.** Make the
+   repository private first, or load the roster and leave the file uncommitted.
 2. Migrate the live database and load the roster. Use the **direct**
    (non-pooling) URL for both:
 
@@ -384,6 +388,24 @@ Per-person magic links with a 6-digit day-of fallback (SPEC.md §3.2).
   a request can write for itself, and an IPv6 address counts as its /64.
   Otherwise every guess at a 6-digit code could arrive from a "new" address and
   the limit never bit — `attemptAddress()` in `lib/rate-limit.ts`.
+
+### Locking someone out
+
+**Revoke** on `/admin` stops that person's link and code at once. It does not
+sign out a phone that already used them: the session cookie is signed rather
+than looked up, so it stays good for its 90 days. The console says this when
+you revoke.
+
+To end every session — a link got forwarded to someone who should not have
+it — give the Worker a new session secret:
+
+```bash
+openssl rand -hex 32 | npx wrangler secret put SESSION_SECRET
+```
+
+Everybody is signed out, and everybody's link and code still work, so they tap
+once and are back. Revoke or re-issue the leaked one first, or it gets them
+back in too.
 
 ### Nothing is readable without a credential
 

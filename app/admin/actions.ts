@@ -61,7 +61,14 @@ export async function manageCredential(
       targetId: playerId,
     });
     revalidatePath('/admin');
-    return { error: null, notice: 'Revoked. That link and code no longer work.' };
+    // Say what this does not do. The session cookie is signed, not looked up,
+    // so a device that already used the link keeps its 90 days — README, "Locking
+    // someone out".
+    return {
+      error: null,
+      notice:
+        'Revoked. That link and code no longer work. A phone already signed in with them stays signed in.',
+    };
   }
 
   await issueCredential(playerId);
@@ -72,7 +79,11 @@ export async function manageCredential(
     targetId: playerId,
   });
   revalidatePath('/admin');
-  return { error: null, notice: 'New link and code issued. Any previous ones stopped working.' };
+  return {
+    error: null,
+    notice:
+      'New link and code issued. Any previous ones stopped working. A phone already signed in with them stays signed in.',
+  };
 }
 
 /** Break-glass elevation. Requires an existing identity, so the audit log keeps an actor. */

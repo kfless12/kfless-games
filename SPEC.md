@@ -94,6 +94,12 @@ Given that all 17 emails are already in hand, this is the better option and the 
   guess — no limit at all on a 6-digit code. An IPv6 address is counted as its
   /64, because one connection is handed a whole /64 to choose addresses from.
   `attemptAddress()` in `lib/rate-limit.ts` decides, and is tested.
+
+  Revoking or re-issuing a credential stops the link and the code. It does not
+  end a session that already exists: the cookie is signed, not looked up, so a
+  device that used the old link keeps its 90 days. The admin console says so
+  when it revokes. Ending every session is a new `SESSION_SECRET`, after which
+  everyone taps their link once more.
 - Never place a token, PIN, or code in a URL query string — only in a path segment (magic link) or a POST body. Query strings end up in logs, browser history, and screenshots.
 - Roles: `ADMIN`, `CAPTAIN`, `PLAYER`. **Anyone with no cookie sees the join screen and nothing else.**
 
