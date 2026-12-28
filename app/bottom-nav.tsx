@@ -40,6 +40,10 @@ export function BottomNav() {
    */
   if (pathname === '/join') return null;
 
+  // Nor on the big screen (SPEC.md §17.5): it is watched, not thumbed, and a
+  // nav bar across the bottom of a television is the first thing anyone reads.
+  if (pathname === '/tv') return null;
+
   return (
     <nav
       aria-label="Main"

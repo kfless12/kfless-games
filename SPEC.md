@@ -537,6 +537,7 @@ a link or asking for a code.
   way. A bracket left open on a phone is exactly the stale-data-shown-as-current
   case below, so it has to refresh; it is slower than the queue because it is
   the heaviest page to render (§16.3 rule 5) and a finished game does not change.
+- 15 seconds on the big screen (§17.5). One device, read from across a yard.
 - **Refetch immediately on `visibilitychange` when the tab becomes visible.** Phones suspend background tabs, so a returning user would otherwise see stale data. This is the most likely real-world bug in the whole app.
 - **Do not poll while the tab is hidden.** Nobody is looking, the refetch above
   covers the return, and requests are metered (§16.3 rule 5).
@@ -1125,4 +1126,25 @@ poll (§7.3) — nothing is pushed, in keeping with §12.
   tap; the audit log has every earlier one.
 - A roster reset clears it. A message posted to the demo roster has nothing to
   say to the real one.
+
+### 17.5 The big screen
+
+`/tv` is one page for a television, a laptop or a tablet against a cooler: the
+standings in type that reads across a yard, what is being played and what is
+next at each station, the last few results, and the announcement.
+
+- Read-only. Nothing on it can be tapped to change anything.
+- Signed-in only (§3.4), like every page: whatever shows it uses somebody's
+  link or code first. It carries team names and nothing a player's own
+  dashboard does not.
+- Type is sized in viewport widths, so the same page fills a 1080p television
+  and still reads on a tablet. The bottom nav is not drawn on it.
+- It polls every 15 seconds (§7.3). One device, so about 8 requests a minute
+  against the allowance in §16.3 rule 5.
+- It asks the browser to keep the screen awake through the Screen Wake Lock
+  API. That is a request made by the page while it is visible — no service
+  worker, nothing installed (§12) — and where it is unavailable the screen just
+  sleeps as usual.
+
+Standings and the admin console link to it.
 

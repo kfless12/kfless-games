@@ -160,6 +160,10 @@ export default async function StandingsPage() {
         Tap a team for its roster and player cards.
       </p>
 
+      <Link href="/tv" className="btn w-full">
+        Open the big screen
+      </Link>
+
       {remaining.games.length > 0 && (
         <section className="flex flex-col gap-3">
           <SectionHeading

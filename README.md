@@ -585,7 +585,7 @@ match; everyone else gets "Open game". Both land on the match, not the top of
 its game. Your own side is marked per person, the same rule the banner uses.
 
 Polling is 10s on the dashboard and queue, 5s on the draft, 15s on a game being
-played, 30s on the standings, and refetches
+played and on the big screen, 30s on the standings, and refetches
 immediately on `visibilitychange` — phones suspend background tabs, and §7.3
 calls that the most likely real-world bug in the app. Each tick pings
 `/api/pulse` first, because `router.refresh()` cannot fail visibly and a page
@@ -814,6 +814,15 @@ it and leaves the words in the box in case you want them back.
 Plain text only, 280 characters, four lines. It lives on the `event_state` row
 (migration `0008`), every change is in the audit log, and a roster reset clears
 it.
+
+### The big screen
+
+`/tv` — linked from the standings and from `/admin` — is the scoreboard for a
+television or a propped-up tablet: standings in huge type, what is on and next
+at each station, the latest results and the announcement. Sign the device in
+with any link or code first; then leave it. It refreshes itself every 15
+seconds, hides the bottom nav, and asks the browser to keep the screen awake
+(where the browser will not, turn off auto-lock on the device instead).
 
 ## Images
 
