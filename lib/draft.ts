@@ -125,6 +125,15 @@ export type PickRequest = {
   /** Captain of the team currently on the clock, or null if nobody is. */
   onTheClockCaptainId: string | null;
   onTheClockTeamName: string | null;
+  /**
+   * The pick number the submitter's board was showing when they tapped, and the
+   * one actually on the clock. A submission only names a player — the server
+   * decides which team gets them — so a tap on a board that has moved on would
+   * draft that player for somebody the submitter never meant. Left out (or
+   * null), nothing is compared.
+   */
+  expectedPickNumber?: number | null;
+  currentPickNumber?: number | null;
 };
 
 export type PickVerdict =
@@ -146,11 +155,24 @@ export function authorizePick(request: PickRequest): PickVerdict {
   }
 
   const isTheirTurn = request.submitterId === request.onTheClockCaptainId;
-  if (isTheirTurn) return { allowed: true, onBehalf: false };
 
   // SPEC.md §5.4: the admin may pick on behalf of any captain.
-  if (request.submitterIsAdmin) return { allowed: true, onBehalf: true };
+  if (!isTheirTurn && !request.submitterIsAdmin) {
+    const who = request.onTheClockTeamName ?? 'another team';
+    return { allowed: false, reason: `It is ${who}'s pick.` };
+  }
 
-  const who = request.onTheClockTeamName ?? 'another team';
-  return { allowed: false, reason: `It is ${who}'s pick.` };
+  // They may pick — but only the pick they were looking at. Asked last, so
+  // someone who could not pick anyway gets the plain "it is X's pick".
+  const expected = request.expectedPickNumber;
+  const current = request.currentPickNumber;
+  if (expected != null && current != null && expected !== current) {
+    const who = request.onTheClockTeamName ?? 'the next team';
+    return {
+      allowed: false,
+      reason: `The board moved on — it is now pick ${current}, for ${who}. Check it and pick again.`,
+    };
+  }
+
+  return { allowed: true, onBehalf: !isTheirTurn };
 }

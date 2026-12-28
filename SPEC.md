@@ -272,13 +272,36 @@ Admin sets draft status: `NOT_STARTED` → `LIVE` → `COMPLETE`.
 - Server-side enforcement is mandatory: reject any pick where the submitting person is not the current picker, or where the player is already drafted. Do not rely on the UI to prevent this.
 - The draft page polls every 5 seconds while `LIVE` (faster than the event-day 10s, since people are staring at it).
 
+  It also polls **before** the draft starts, from the moment the page is open.
+  Polling only once `LIVE` meant everyone who opened the board early sat on "not
+  started" until they reloaded by hand, with the draft already under way. A
+  completed draft is the one state that does not change, so it does not poll.
+  The draft uses the same poller as the queue, so it also gets §7.3's
+  reconnecting state — a captain who has dropped off the wifi must not go on
+  reading "waiting on someone else".
+- **A pick takes two taps.** The pool is a long list with a button on every
+  card, and a captain cannot undo their own pick — only the admin can (§5.4).
+  The second tap names the player, the team and the pick number.
+- **A pick is tied to the pick number the board was showing.** The form names
+  only a player; the server decides which team gets them. So a tap on a board
+  that has moved on is refused, not applied to whoever is on the clock now.
+  Without this the admin picking on behalf of one team a second after that team
+  picked for itself hands the player to the next team, and a captain with
+  back-to-back snake picks can spend the second on a button drawn for the first.
+
 ### 5.3 Draft board UI
 
-- **On the clock:** current captain, pick number, round.
+- **On the clock:** current captain, pick number, round. The picking captain's
+  own device says "Your pick" in the style reserved for things that must not be
+  missed — "On the clock: Team Two" is easy to read as somebody else's turn.
 - **Up next:** the following 3 picks.
 - **Player pool:** searchable/sortable cards showing photo, name, nickname, and scouting ratings.
 - **Pick history:** reverse-chronological, with who picked whom and when.
 - **Team panels:** the 4 rosters filling up live.
+- **Order on the page:** while there are picks to make, the pool sits above the
+  team panels — it is what the captain on the clock has to act on. Once the
+  draft is complete the pool is empty for the rest of the weekend, so it is not
+  shown and the rosters lead.
 - **Every player name is a link to their card** (§9.4), from the pool, the
   rosters and the pick history alike. The pool is empty from the last pick
   onward, so without this the scouting cards become unreachable for the rest of

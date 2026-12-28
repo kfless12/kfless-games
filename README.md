@@ -568,6 +568,18 @@ DRAFT at the same instant cannot both claim the same pick number. Claiming a
 player is a conditional UPDATE, so the database decides whether they were still
 available, not a prior read.
 
+The board polls from the moment it is open, not only once the draft is live —
+otherwise everyone who opened it early sat on "not started" until they reloaded.
+The captain on the clock gets a "Your pick" panel, the pool sits above the
+rosters while there are picks to make, and a pick takes two taps: the second
+names the player, the team and the pick number, because a captain cannot undo
+their own pick.
+
+A pick is also tied to the pick number the board was showing. The form only
+names a player and the server decides which team gets them, so a tap on a board
+that had moved on used to draft that player for whoever was on the clock *now*.
+It is refused instead, with the pick it has moved on to.
+
 `lib/draft.ts` holds the order maths and the pick authorization as pure
 functions, so both are unit tested rather than only reachable through a request.
 `app/draft/actions.ts` re-checks every rule server-side — SPEC.md §5.2 is

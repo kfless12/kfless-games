@@ -64,6 +64,11 @@ export async function makePick(
   const playerId = String(formData.get('playerId') ?? '');
   if (!isUuid(playerId)) return fail('Pick a player.');
 
+  // Which pick the board was showing when the button was tapped. Compared with
+  // the pick actually on the clock inside the locked transaction below.
+  const expectedRaw = String(formData.get('expectedPick') ?? '');
+  const expectedPickNumber = /^\d+$/.test(expectedRaw) ? Number(expectedRaw) : null;
+
   const db = getDb();
 
   const outcome = await db.transaction(async (tx) => {
@@ -91,6 +96,8 @@ export async function makePick(
       submitterIsAdmin: isAdmin(identity),
       onTheClockCaptainId: onTheClock?.captainId ?? null,
       onTheClockTeamName: onTheClock?.name ?? null,
+      expectedPickNumber,
+      currentPickNumber: slot?.pickNumber ?? null,
     });
 
     if (!verdict.allowed) return fail(verdict.reason);

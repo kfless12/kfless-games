@@ -30,10 +30,13 @@ export function PlayerPool({
   pool,
   canPick,
   pickingFor,
+  pickNumber,
 }: {
   pool: DraftPlayer[];
   canPick: boolean;
   pickingFor: string | null;
+  /** The pick on the clock as this board shows it. Sent back with the pick. */
+  pickNumber: number | null;
 }) {
   const [state, formAction, pending] = useActionState<DraftActionState, FormData>(
     makePick,
@@ -41,6 +44,15 @@ export function PlayerPool({
   );
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('overall');
+  /*
+   * A pick takes two taps. The pool is a long list of cards with a full-width
+   * button on every one, scrolled by thumb, and a pick cannot be taken back by
+   * the captain who made it — only the admin can undo. The first tap asks; the
+   * second names the player and the team it is about to commit.
+   */
+  const [confirming, setConfirming] = useState<string | null>(null);
+  /** The player the last submitted pick was for, so a refusal shows on their card. */
+  const [submitted, setSubmitted] = useState<string | null>(null);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -61,7 +73,7 @@ export function PlayerPool({
   }, [pool, query, sort]);
 
   return (
-    <section className="flex flex-col gap-3">
+    <section id="pool" className="flex scroll-mt-4 flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="section-title">In the pool ({pool.length})</h2>
       </div>
@@ -155,13 +167,66 @@ export function PlayerPool({
               <p className="mt-3 text-base italic text-muted">{player.scoutingReport}</p>
             )}
 
-            {canPick && (
-              <form action={formAction} className="mt-3">
-                <input type="hidden" name="playerId" value={player.id} />
-                <button type="submit" disabled={pending} className="btn btn-primary w-full text-lg">
-                  {pending ? 'Drafting…' : `Draft${pickingFor ? ` to ${pickingFor}` : ''}`}
-                </button>
-              </form>
+            {canPick && confirming !== player.id && (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setConfirming(player.id);
+                  setSubmitted(null);
+                }}
+                className="btn btn-primary mt-3 w-full text-lg"
+              >
+                Draft{pickingFor ? ` to ${pickingFor}` : ''}
+              </button>
+            )}
+
+            {canPick && confirming === player.id && (
+              <div
+                role="alertdialog"
+                aria-label={`Confirm drafting ${player.fullName}`}
+                className="card-shout mt-3 flex flex-col gap-2 p-3"
+              >
+                <p className="text-base font-bold">
+                  Draft {player.fullName}
+                  {pickingFor ? ` to ${pickingFor}` : ''}
+                  {pickNumber !== null ? ` with pick ${pickNumber}` : ''}? Only the admin can
+                  undo a pick.
+                </p>
+                {/*
+                  A refusal — the board moved on, somebody else took them —
+                  shown here as well as at the top of the pool, which is
+                  several screens away by the time anyone is this far down.
+                */}
+                {submitted === player.id && state.error && !pending && (
+                  <p role="alert" className="text-base font-bold text-amber-bright">
+                    {state.error}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <form
+                    action={formAction}
+                    onSubmit={() => setSubmitted(player.id)}
+                    className="flex-1"
+                  >
+                    <input type="hidden" name="playerId" value={player.id} />
+                    {/* Refused server-side if the board has moved on since. */}
+                    {pickNumber !== null && (
+                      <input type="hidden" name="expectedPick" value={pickNumber} />
+                    )}
+                    <button type="submit" disabled={pending} className="btn btn-primary w-full">
+                      {pending ? 'Drafting…' : 'Yes, draft'}
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(null)}
+                    className="btn btn-quiet"
+                  >
+                    Not yet
+                  </button>
+                </div>
+              </div>
             )}
           </li>
         ))}

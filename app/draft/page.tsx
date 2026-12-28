@@ -1,13 +1,12 @@
 import Link from 'next/link';
 
+import { Poller } from '@/app/poller';
 import { isAdmin, requireIdentity } from '@/lib/auth';
 import { loadDraftState } from '@/lib/draft-state';
 
 import { AdminControls } from './admin-controls';
 import { PlayerPool } from './player-pool';
 import { EmptyState, PageHeader, SectionHeading, TeamMark } from '@/app/ui';
-
-import { DraftPoller } from './poller';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,10 +52,38 @@ export default async function DraftPage() {
         }
       />
 
-      <DraftPoller intervalMs={5000} active={draft.status === 'LIVE'} />
+      {/*
+        Polls from the moment the page is open, not only once the draft is
+        LIVE. SPEC.md §5.2 asks for 5 seconds while live; stopping there meant
+        a captain who opened the board early sat looking at "not started" until
+        they reloaded by hand, with the draft already under way. A finished
+        draft is the one state that does not change, so it does not poll.
+
+        The shared poller rather than one of its own, so the draft gets the
+        same "can't reach the server" state §7.3 asks for — a captain who has
+        dropped off the wifi must not go on reading "waiting on someone else".
+      */}
+      {draft.status !== 'COMPLETE' && <Poller intervalMs={5000} />}
+
+      {/*
+        The picker's own device says so, in the one style reserved for things
+        that must not be missed. "On the clock: Team Two / Captain Two" is easy
+        to read as somebody else's turn when you are Captain Two.
+      */}
+      {canPick && isMyClock && onTheClock && (
+        <section role="alert" className="card-shout foam-edge mt-3">
+          <p className="display text-[2.4rem] text-amber-bright">Your pick</p>
+          <p className="mt-1 text-lg font-bold leading-tight">
+            Pick {onTheClock.pickNumber} of {draft.totalPicks}, for {onTheClock.team.name}.
+          </p>
+          <a href="#pool" className="btn btn-primary mt-4 w-full">
+            Choose from the pool
+          </a>
+        </section>
+      )}
 
       {draft.status === 'LIVE' && onTheClock && (
-        <section className="card-hot foam-edge mt-3">
+        <section className={`card-hot ${canPick && isMyClock ? '' : 'foam-edge mt-3'}`}>
           <p className="eyebrow">
             Pick {onTheClock.pickNumber} of {draft.totalPicks} &middot; Round {onTheClock.round}
           </p>
@@ -130,6 +157,21 @@ export default async function DraftPage() {
         />
       )}
 
+      {/*
+        The pool sits above the rosters while there are still picks to make:
+        it is what the captain on the clock has to act on, and it was four
+        team panels down the page. Once the draft is complete it is empty for
+        the rest of the weekend, so it goes and the rosters lead.
+      */}
+      {draft.status !== 'COMPLETE' && (
+        <PlayerPool
+          pool={draft.pool}
+          canPick={canPick}
+          pickingFor={canPick && onTheClock ? onTheClock.team.name : null}
+          pickNumber={onTheClock?.pickNumber ?? null}
+        />
+      )}
+
       <section className="flex flex-col gap-3">
         <SectionHeading title="Rosters" />
         <ul className="flex flex-col gap-3">
@@ -180,12 +222,6 @@ export default async function DraftPage() {
           ))}
         </ul>
       </section>
-
-      <PlayerPool
-        pool={draft.pool}
-        canPick={canPick}
-        pickingFor={canPick && onTheClock ? onTheClock.team.name : null}
-      />
 
       {draft.history.length > 0 && (
         <section className="flex flex-col gap-2">

@@ -278,4 +278,59 @@ describe('authorizePick — SPEC.md §5.2 server-side enforcement', () => {
     });
     assert.ok(!verdict.allowed && /not live/i.test(verdict.reason));
   });
+
+  /*
+   * The form only names a player; the server works out which team gets them.
+   * So a tap on a board that has moved on drafts that player for whoever is on
+   * the clock NOW. Two ways that bites: the admin picking on behalf of team two
+   * a second after team two picked for themselves hands the player to team
+   * three, and a captain with back-to-back snake picks (4 and 5, 8 and 9, 12
+   * and 13) spends the second one on a button that was drawn for the first.
+   */
+  describe('a pick made against a board that has moved on', () => {
+    it('refuses the captain with back-to-back picks who tapped on the earlier one', () => {
+      const verdict = authorizePick({ ...base, expectedPickNumber: 4, currentPickNumber: 5 });
+      assert.equal(verdict.allowed, false);
+      assert.ok(!verdict.allowed && /pick 5/.test(verdict.reason), !verdict.allowed ? verdict.reason : '');
+    });
+
+    it('refuses the admin picking on behalf of a team whose turn has passed', () => {
+      const verdict = authorizePick({
+        ...base,
+        submitterId: OTHER_CAPTAIN,
+        submitterIsAdmin: true,
+        expectedPickNumber: 2,
+        currentPickNumber: 3,
+      });
+      assert.equal(verdict.allowed, false);
+      assert.ok(!verdict.allowed && /moved on/i.test(verdict.reason));
+    });
+
+    it('allows the pick when the board is current', () => {
+      assert.deepEqual(
+        authorizePick({ ...base, expectedPickNumber: 5, currentPickNumber: 5 }),
+        { allowed: true, onBehalf: false },
+      );
+    });
+
+    it('does not check a submission that never said which pick it saw', () => {
+      assert.equal(authorizePick({ ...base, currentPickNumber: 5 }).allowed, true);
+      assert.equal(
+        authorizePick({ ...base, expectedPickNumber: null, currentPickNumber: 5 }).allowed,
+        true,
+      );
+    });
+
+    it('still tells someone who cannot pick at all whose turn it is', () => {
+      // "The board moved on" is for people who could have picked. Everyone
+      // else gets the plain answer.
+      const verdict = authorizePick({
+        ...base,
+        submitterId: OTHER_CAPTAIN,
+        expectedPickNumber: 4,
+        currentPickNumber: 5,
+      });
+      assert.ok(!verdict.allowed && verdict.reason.includes('Team Three'));
+    });
+  });
 });
