@@ -1181,3 +1181,23 @@ any game is unscored the page says the results are not final.
 
 None of this is an input to anything. It reads the ratings; §4.1 stands.
 
+### 17.7 "The pick is in"
+
+When a poll brings a new pick (§5.2's five seconds), every draft board that is
+open announces it full screen: the player's photo, name and nickname, the team
+they went to in that team's colour, and the pick number. The last pick is
+introduced as "And with the final pick" and wears the Mister Irrelevant chip
+(§1.1).
+
+- Only picks that arrive while the board is open. Opening the board late does
+  not replay the draft.
+- Several picks between two polls announce the latest only.
+- An undo (§5.4) is not announced and withdraws an announcement still on
+  screen. The pick that replaces it carries the same number and is announced.
+- A tap anywhere, Escape, or seven seconds takes it away. Nothing about the
+  draft waits on it — it is not a clock (§12), and the captain who picks next
+  is never held behind it.
+
+Display only: the rule for when to announce is `lib/draft-announce.ts`, and no
+request is made for it beyond the poll the board was already doing.
+

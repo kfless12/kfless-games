@@ -837,6 +837,13 @@ and every phone gets them; **Hide the awards again** takes them back. Nothing
 is stored but that switch (migration `0009`), so fixing a result fixes the
 awards.
 
+### "The pick is in"
+
+During the draft, every open board announces each new pick full screen — photo,
+name, team colour, pick number — within the five-second poll. Tap anywhere or
+wait seven seconds. It never replays picks made before the board was opened,
+skips an undo, and gives the last pick its Mister Irrelevant moment.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from

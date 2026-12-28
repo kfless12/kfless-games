@@ -6,6 +6,7 @@ import { loadDraftState } from '@/lib/draft-state';
 
 import { AdminControls } from './admin-controls';
 import { DraftOrderForm } from './order-form';
+import { PickAnnouncement } from './pick-announcement';
 import { PlayerPool } from './player-pool';
 import { EmptyState, PageHeader, SectionHeading, TeamMark } from '@/app/ui';
 
@@ -65,6 +66,29 @@ export default async function DraftPage() {
         dropped off the wifi must not go on reading "waiting on someone else".
       */}
       {draft.status !== 'COMPLETE' && <Poller intervalMs={5000} />}
+
+      {/*
+        SPEC.md §17.7. Mounted in every state, the finished draft included: the
+        poll that brings pick 13 also brings COMPLETE, and that is the one
+        announcement nobody should miss.
+      */}
+      <PickAnnouncement
+        totalPicks={draft.totalPicks}
+        latest={
+          draft.history[0]
+            ? {
+                pickNumber: draft.history[0].pickNumber,
+                round: draft.history[0].round,
+                playerName: draft.history[0].player.fullName,
+                nickname: draft.history[0].player.nickname,
+                photoUrl: draft.history[0].player.photoUrl,
+                teamName: draft.history[0].teamName,
+                teamColor: draft.history[0].teamColor,
+                isMisterIrrelevant: draft.history[0].player.isMisterIrrelevant,
+              }
+            : null
+        }
+      />
 
       {/*
         The picker's own device says so, in the one style reserved for things

@@ -357,6 +357,22 @@ body {
   }
 }
 
+/* "The pick is in" — SPEC.md §17.7. The card arrives rather than appears. */
+.pick-pop {
+  animation: pick-pop 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes pick-pop {
+  from {
+    transform: scale(0.82);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 @keyframes confetti-fall {
   0% {
     transform: translateY(0) rotate(0deg);
@@ -379,5 +395,9 @@ body {
 
   .confetti {
     display: none;
+  }
+
+  .pick-pop {
+    animation: none;
   }
 }
