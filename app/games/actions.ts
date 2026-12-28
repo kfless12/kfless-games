@@ -63,21 +63,37 @@ export async function submitResult(
   if (!isUuid(matchId)) return fail('Missing match.');
 
   const winnerEntryId = String(formData.get('winnerEntryId') ?? '');
+
+  // Absent: not checked. Empty: "there was no result when I filled this in".
+  const basedOnRaw = formData.get('basedOnWinnerEntryId');
+  const basedOnWinnerEntryId =
+    basedOnRaw === null ? undefined : isUuid(basedOnRaw) ? basedOnRaw : null;
+
   const outcome = await reportMatchResult(identity, {
     matchId,
     winnerEntryId: isUuid(winnerEntryId) ? winnerEntryId : undefined,
     scores: parseScores(formData),
+    basedOnWinnerEntryId,
   });
 
-  if (!outcome.ok) return fail(outcome.error);
+  if (!outcome.ok) {
+    // "The match is not as you saw it" — refresh the page under the message so
+    // the person is looking at the result they are being told about.
+    if (outcome.stale) revalidate(outcome.gameId);
+    return fail(outcome.error);
+  }
 
-  await recordAudit({
-    actor: identity,
-    action: outcome.wasEdit ? 'result.edit' : 'result.submit',
-    targetType: 'match',
-    targetId: matchId,
-    after: { winnerEntryId: winnerEntryId || null, scores: parseScores(formData) ?? null },
-  });
+  // A retry of a result that had already landed wrote nothing, and the
+  // submission that did land was logged when it happened.
+  if (!outcome.unchanged) {
+    await recordAudit({
+      actor: identity,
+      action: outcome.wasEdit ? 'result.edit' : 'result.submit',
+      targetType: 'match',
+      targetId: matchId,
+      after: { winnerEntryId: winnerEntryId || null, scores: parseScores(formData) ?? null },
+    });
+  }
 
   revalidate(outcome.gameId);
   return { error: null, notice: outcome.notice };

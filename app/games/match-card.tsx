@@ -101,7 +101,16 @@ export function MatchCard({
       scores[key.slice('score-'.length)] = Number(raw);
     }
 
-    submit({ matchId: match.id, winnerEntryId, scores });
+    submit({
+      matchId: match.id,
+      winnerEntryId,
+      scores,
+      // What this card was showing, so the server can refuse the result if
+      // somebody else got there first (lib/engine/submit.ts).
+      basedOnWinnerEntryId: complete
+        ? (match.sides.find((side) => side.isWinner === true)?.entryId ?? null)
+        : null,
+    });
     setEditing(false);
   }
 

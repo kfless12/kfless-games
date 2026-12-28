@@ -19,9 +19,21 @@ export type PendingResult = {
   winnerEntryId: string;
   /** Entry id -> score. Empty when the game is not scored by cups. */
   scores: Record<string, number>;
+  /**
+   * The winner showing when the form was filled in — null for "no result yet".
+   * Sent with the result so the server can refuse it if the match has changed
+   * since; an entry stored before this existed has none and is not checked.
+   */
+  basedOnWinnerEntryId?: string | null;
   /** When it was first queued, for the badge and for giving up. */
   queuedAt: number;
   attempts: number;
+  /**
+   * When it was last sent and failed. The backoff is measured from here.
+   * Absent until the first failure, and on anything stored before this field
+   * existed, where queuedAt stands in.
+   */
+  lastAttemptAt?: number;
   /** Last error, shown on the badge so a rejection is not mistaken for wifi. */
   lastError?: string;
 };
@@ -61,18 +73,25 @@ export function markAttempted(
   list: PendingResult[],
   matchId: string,
   error: string,
+  now: number,
 ): PendingResult[] {
   return list.map((item) =>
     item.matchId === matchId
-      ? { ...item, attempts: item.attempts + 1, lastError: error }
+      ? { ...item, attempts: item.attempts + 1, lastError: error, lastAttemptAt: now }
       : item,
   );
 }
 
-/** The next entry due a retry, or null if none is due yet. */
+/**
+ * The next entry due a retry, or null if none is due yet.
+ *
+ * The wait runs from the last attempt. Measured from queuedAt it was right for
+ * the first retry only: once an entry had been pending longer than the 30s cap
+ * it came due on every tick, so a dead connection was retried once a second.
+ */
 export function nextDue(list: PendingResult[], now: number): PendingResult | null {
   for (const item of list) {
-    const dueAt = item.queuedAt + retryDelayMs(item.attempts);
+    const dueAt = (item.lastAttemptAt ?? item.queuedAt) + retryDelayMs(item.attempts);
     if (dueAt <= now) return item;
   }
   return null;
@@ -112,6 +131,15 @@ function isPendingResult(value: unknown): value is PendingResult {
   if (typeof candidate.winnerEntryId !== 'string' || candidate.winnerEntryId === '') return false;
   if (typeof candidate.queuedAt !== 'number' || !Number.isFinite(candidate.queuedAt)) return false;
   if (typeof candidate.attempts !== 'number' || !Number.isFinite(candidate.attempts)) return false;
+  if (
+    candidate.lastAttemptAt !== undefined &&
+    (typeof candidate.lastAttemptAt !== 'number' || !Number.isFinite(candidate.lastAttemptAt))
+  ) {
+    return false;
+  }
+
+  const basedOn = candidate.basedOnWinnerEntryId;
+  if (basedOn !== undefined && basedOn !== null && typeof basedOn !== 'string') return false;
 
   const scores = candidate.scores;
   if (!scores || typeof scores !== 'object' || Array.isArray(scores)) return false;

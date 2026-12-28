@@ -447,6 +447,20 @@ There is one store for the whole page, not one per match card: a bracket page
 renders fifteen cards, and giving each its own queue and timer would have fifteen
 timers racing to send the same entries.
 
+Retries back off 2s, 4s, 8s, 16s, then every 30s, measured from the last
+attempt.
+
+The retry is why the server treats a result it already has as a no-op rather
+than an edit. A request can land while its reply is lost, and the copy in
+`localStorage` goes out again when the phone wakes — an hour later, after more
+matches have been played. An edit undoes the match first and undo is recursive,
+so replaying an identical result as an edit wiped everything downstream of it.
+Now the same result twice is saved once.
+
+Each submission also carries what the card was showing — no result yet, or a
+particular winner — and is refused if that is no longer true. Either captain can
+report a match, so without it the second report silently overwrote the first.
+
 A server *rejection* stops rather than retrying — "not your match" will never
 succeed on a retry, and hiding it behind a permanent badge would be worse than
 saying so. Only transport failures retry. No service worker or background sync;

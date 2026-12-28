@@ -474,6 +474,17 @@ rename the team afterwards.
 - Because points are computed from `game_results` and standings from match rows, no points arithmetic needs unwinding. This is the payoff for the "derived, never mutated" rule.
 - Editing a result after a game is `COMPLETE` requires the admin to re-mark the game complete, which recomputes `game_results`.
 - **Score entry must survive a dropped request:** hold the form state in `localStorage`, retry the POST on failure, and show a persistent "not saved yet" badge until it succeeds. This is the entire offline story (see §12).
+- **A result that arrives twice is saved once.** The retry can deliver a
+  submission again long after the first copy landed — the request got through,
+  the reply did not, the phone slept. An identical result is acknowledged and
+  changes nothing. It is not an edit: an edit undoes the match first, undo is
+  recursive, and a retry must never wipe the matches played in the meantime.
+- **A submission is checked against what its sender was looking at.** Each one
+  says whether it is a first report or an edit of a particular result. If the
+  match has moved on since — the other captain reported it, or somebody changed
+  or undid the result — it is refused with a message to look again, rather than
+  applied on top. Two people may report one match, so this is the difference
+  between a correction and a collision.
 
 ---
 

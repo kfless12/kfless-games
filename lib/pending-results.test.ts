@@ -101,9 +101,15 @@ describe('removePending and markAttempted', () => {
   });
 
   it('counts an attempt and records the reason', () => {
-    const list = markAttempted([pending({ matchId: 'a' })], 'a', 'offline');
+    const list = markAttempted([pending({ matchId: 'a' })], 'a', 'offline', 9_000);
     assert.equal(list[0].attempts, 1);
     assert.equal(list[0].lastError, 'offline');
+  });
+
+  it('stamps the attempt, so the next wait can start from it', () => {
+    const list = markAttempted([pending({ matchId: 'a', queuedAt: 1_000 })], 'a', 'offline', 9_000);
+    assert.equal(list[0].lastAttemptAt, 9_000);
+    assert.equal(list[0].queuedAt, 1_000, 'when it was first queued does not move');
   });
 
   it('leaves other entries untouched', () => {
@@ -111,9 +117,11 @@ describe('removePending and markAttempted', () => {
       [pending({ matchId: 'a' }), pending({ matchId: 'b' })],
       'a',
       'boom',
+      9_000,
     );
     assert.equal(list[1].attempts, 0);
     assert.equal(list[1].lastError, undefined);
+    assert.equal(list[1].lastAttemptAt, undefined);
   });
 });
 
@@ -126,6 +134,45 @@ describe('nextDue', () => {
     const list = [pending({ queuedAt: 1_000, attempts: 1 })];
     assert.equal(nextDue(list, 2_500), null, 'not yet');
     assert.notEqual(nextDue(list, 3_000), null, 'due at +2s');
+  });
+
+  /*
+   * The wait used to be measured from queuedAt. That is the same thing for the
+   * first retry and wrong for every one after it: once a result had been
+   * pending longer than the 30s cap it was "due" on every one-second tick, so a
+   * dead connection was hammered once a second while the badge said "retrying
+   * every 30s".
+   */
+  it('measures the wait from the last attempt, not from when it was queued', () => {
+    // Queued at 1s, failed six times, most recently at 100s.
+    const list = [pending({ queuedAt: 1_000, attempts: 6, lastAttemptAt: 100_000 })];
+
+    assert.equal(nextDue(list, 101_000), null, 'one second after a failure is not thirty');
+    assert.equal(nextDue(list, 129_999), null, 'still inside the 30s cap');
+    assert.notEqual(nextDue(list, 130_000), null, 'due 30s after the last attempt');
+  });
+
+  it('spaces a run of failures 2s, 4s, 8s, 16s, then 30s apart', () => {
+    let list = [pending({ queuedAt: 0 })];
+    let now = 0;
+    const gaps: number[] = [];
+
+    for (let failure = 0; failure < 7; failure += 1) {
+      // Walk forward a second at a time until the entry comes due, as the timer does.
+      const from = now;
+      while (nextDue(list, now) === null) now += 1_000;
+      gaps.push(now - from);
+      list = markAttempted(list, 'match-1', 'offline', now);
+    }
+
+    assert.deepEqual(gaps, [0, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+  });
+
+  it('falls back to queuedAt for an entry stored before attempts were stamped', () => {
+    // Whatever is already in someone's localStorage has no lastAttemptAt.
+    const list = [pending({ queuedAt: 1_000, attempts: 1 })];
+    assert.equal(nextDue(list, 2_500), null);
+    assert.notEqual(nextDue(list, 3_000), null);
   });
 
   it('is null for an empty list', () => {
@@ -189,6 +236,33 @@ describe('parsePending', () => {
 
   it('drops an entry whose scores are an array', () => {
     const raw = JSON.stringify([{ ...pending(), scores: [10, 6] }]);
+    assert.deepEqual(parsePending(raw), []);
+  });
+
+  it('keeps the last-attempt stamp across a reload', () => {
+    const list = [pending({ attempts: 3, lastAttemptAt: 42_000 })];
+    assert.deepEqual(parsePending(serializePending(list)), list);
+  });
+
+  it('drops an entry whose last-attempt stamp is not a number', () => {
+    const raw = JSON.stringify([{ ...pending(), lastAttemptAt: 'yesterday' }]);
+    assert.deepEqual(parsePending(raw), []);
+  });
+
+  it('keeps what the submitter was looking at across a reload', () => {
+    // null ("no result yet") has to survive as null, not turn into undefined —
+    // undefined means "do not check", and that is the unsafe one.
+    const list = [
+      pending({ matchId: 'first-report', basedOnWinnerEntryId: null }),
+      pending({ matchId: 'edit', basedOnWinnerEntryId: 'entry-2' }),
+    ];
+    const restored = parsePending(serializePending(list));
+    assert.equal(restored[0].basedOnWinnerEntryId, null);
+    assert.equal(restored[1].basedOnWinnerEntryId, 'entry-2');
+  });
+
+  it('drops an entry whose basis is not an entry id or null', () => {
+    const raw = JSON.stringify([{ ...pending(), basedOnWinnerEntryId: 7 }]);
     assert.deepEqual(parsePending(raw), []);
   });
 

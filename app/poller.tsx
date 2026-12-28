@@ -56,14 +56,20 @@ export function Poller({
     function onVisible() {
       if (document.visibilityState === 'visible') void refetch();
     }
+    function onOnline() {
+      void refetch();
+    }
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('online', () => void refetch());
+    window.addEventListener('online', onOnline);
 
     return () => {
       cancelled = true;
       clearInterval(poll);
       clearInterval(tick);
       document.removeEventListener('visibilitychange', onVisible);
+      // Named so it can be removed. As an inline arrow it never was, and every
+      // remount left another listener behind to refetch on reconnect.
+      window.removeEventListener('online', onOnline);
     };
   }, [router, intervalMs]);
 

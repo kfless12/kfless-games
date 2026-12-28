@@ -135,12 +135,44 @@ export type ReportInput = {
   winnerEntryId?: string;
   /** Optional score per entry id — cups, points, whatever the game counts. */
   scores?: Record<string, number>;
+  /**
+   * What the submitter believed the match's result to be when they filled the
+   * form in: `null` for "none yet" (a first report), or the entry that was
+   * showing as the winner (an edit of that result).
+   *
+   * If that is no longer true the submission is refused rather than applied on
+   * top of whatever happened in between. Two captains may report one match
+   * (SPEC.md §8) and a retry can sit in localStorage for an hour, so "what I
+   * was looking at" is the only thing that tells a correction from a collision.
+   *
+   * Left out, nothing is checked — scripts and tests that just want the result
+   * written.
+   */
+  basedOnWinnerEntryId?: string | null;
 };
+
+export type ReportOutcome =
+  | {
+      ok: true;
+      notice: string;
+      gameId: string;
+      /** True when a different result was already there and has been replaced. */
+      wasEdit: boolean;
+      /** True when this exact result was already stored, so nothing was written. */
+      unchanged?: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+      gameId?: string;
+      /** True when the refusal is "the match is not as you saw it" — reload. */
+      stale?: boolean;
+    };
 
 export async function reportMatchResult(
   identity: Identity | null,
   input: ReportInput,
-): Promise<SubmitOutcome & { gameId?: string; wasEdit?: boolean }> {
+): Promise<ReportOutcome> {
   const db = getDb();
 
   return db.transaction(async (tx) => {
@@ -190,20 +222,62 @@ export async function reportMatchResult(
 
     // A round robin's scores feed its differential tie-breaker (SPEC.md §6.3),
     // so they have to agree with the winner. A bracket only displays them.
+    const submittedScore = (entryId: string | null) => {
+      const score = entryId ? input.scores?.[entryId] : undefined;
+      return typeof score === 'number' ? score : null;
+    };
+
     if (game.format === 'ROUND_ROBIN') {
-      const scoreOf = (entryId: string | null) => {
-        const score = entryId ? input.scores?.[entryId] : undefined;
-        return typeof score === 'number' ? score : null;
-      };
       const loser = present.find((participant) => participant.entryId !== winnerEntryId);
       const problem = roundRobinScoreProblem({
-        winnerScore: scoreOf(winnerEntryId),
-        loserScore: scoreOf(loser?.entryId ?? null),
+        winnerScore: submittedScore(winnerEntryId),
+        loserScore: submittedScore(loser?.entryId ?? null),
       });
       if (problem) return { ok: false as const, error: problem };
     }
 
     const wasEdit = match.status === 'COMPLETE';
+    const currentWinnerEntryId = wasEdit
+      ? (participants.find((participant) => participant.isWinner === true)?.entryId ?? null)
+      : null;
+
+    /*
+     * The same result arriving again is not an edit. SPEC.md §8 retries a
+     * submission from localStorage until it lands, so a request whose reply was
+     * lost comes back — possibly an hour later, once the phone wakes up. As an
+     * edit it would undo the match first, and undo is recursive: every match
+     * played in the meantime that depended on this one would be wiped by a
+     * request that changes nothing.
+     */
+    const identical =
+      wasEdit &&
+      currentWinnerEntryId === winnerEntryId &&
+      present.every((participant) => participant.score === submittedScore(participant.entryId));
+    if (identical) {
+      return {
+        ok: true as const,
+        gameId: game.id,
+        wasEdit: false,
+        unchanged: true,
+        notice: 'Result saved.',
+      };
+    }
+
+    // The submitter's view of the match has to still be true (see ReportInput).
+    if (
+      input.basedOnWinnerEntryId !== undefined &&
+      input.basedOnWinnerEntryId !== currentWinnerEntryId
+    ) {
+      return {
+        ok: false as const,
+        gameId: game.id,
+        stale: true,
+        error:
+          input.basedOnWinnerEntryId === null
+            ? 'This match already has a different result. Check it, and change it if it is wrong.'
+            : 'This result was changed after you opened it. Check it and try again.',
+      };
+    }
 
     // An edit has to take back whatever the old result sent onward before the
     // new one is applied. SPEC.md §8. Nothing below this line may refuse.
@@ -213,11 +287,10 @@ export async function reportMatchResult(
 
     for (const participant of participants) {
       if (!participant.entryId) continue;
-      const score = input.scores?.[participant.entryId];
       await tx
         .update(matchParticipants)
         .set({
-          score: typeof score === 'number' ? score : null,
+          score: submittedScore(participant.entryId),
           isWinner: participant.entryId === winnerEntryId,
         })
         .where(eq(matchParticipants.id, participant.id));

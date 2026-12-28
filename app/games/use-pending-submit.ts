@@ -103,6 +103,10 @@ async function attempt(entry: PendingResult): Promise<void> {
     for (const [entryId, score] of Object.entries(entry.scores)) {
       formData.set(`score-${entryId}`, String(score));
     }
+    // Empty string is "no result yet"; the field being absent is "not checked".
+    if (entry.basedOnWinnerEntryId !== undefined) {
+      formData.set('basedOnWinnerEntryId', entry.basedOnWinnerEntryId ?? '');
+    }
 
     const result = await submitResult({ error: null, notice: null }, formData);
 
@@ -119,7 +123,7 @@ async function attempt(entry: PendingResult): Promise<void> {
     setList(removePending(cache, entry.matchId));
   } catch (error) {
     if (isRetryable(error)) {
-      setList(markAttempted(cache, entry.matchId, 'No connection'));
+      setList(markAttempted(cache, entry.matchId, 'No connection', Date.now()));
     } else {
       rejections.set(
         entry.matchId,
@@ -163,6 +167,8 @@ export type SubmitPayload = {
   matchId: string;
   winnerEntryId: string;
   scores: Record<string, number>;
+  /** The winner showing on the card when it was submitted; null for none. */
+  basedOnWinnerEntryId: string | null;
 };
 
 export function usePendingSubmit(matchId: string) {

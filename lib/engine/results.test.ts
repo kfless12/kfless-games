@@ -691,6 +691,242 @@ describe('editing a result', () => {
   });
 });
 
+/*
+ * SPEC.md §8 keeps a submission in localStorage and retries it until it lands.
+ * So the same result can arrive twice: the first request reached the server and
+ * the reply was lost, the phone slept, and the retry goes out an hour later.
+ *
+ * Treated as an edit, that retry undid the match first — and undo is recursive.
+ * Every match played in the meantime that depended on it was wiped by a request
+ * that changed nothing.
+ */
+describe('a result that arrives twice', () => {
+  /** Reports the first winners match and the round-2 match its winner feeds. */
+  async function playOnFrom(client: import('pg').PoolClient, gameId: string) {
+    const ready = await readyMatches(client, gameId);
+    const first = ready[0];
+    const [winner, loser] = first.entry_ids as [string, string];
+
+    const reported = await reportMatchResult(admin, {
+      matchId: first.id,
+      winnerEntryId: winner,
+      scores: { [winner]: 10, [loser]: 4 },
+      basedOnWinnerEntryId: null,
+    });
+    assert.ok(reported.ok, !reported.ok ? reported.error : '');
+
+    // Fill the other half of the round-2 match and play it, so something
+    // downstream now depends on the first result.
+    const target = await client.query('select winner_to_match_id from matches where id = $1', [
+      first.id,
+    ]);
+    const feeder = (
+      await client.query(
+        `select m.id, array_agg(mp.entry_id order by mp.slot) as ids
+         from matches m join match_participants mp on mp.match_id = m.id
+         where m.game_id = $1 and m.id <> $2 and m.winner_to_match_id = $3 and m.status = 'READY'
+         group by m.id`,
+        [gameId, first.id, target.rows[0].winner_to_match_id],
+      )
+    ).rows[0];
+    const feederWinner = (feeder.ids as [string, string])[0];
+    const fed = await reportMatchResult(admin, { matchId: feeder.id, winnerEntryId: feederWinner });
+    assert.ok(fed.ok, !fed.ok ? fed.error : '');
+
+    const downstream = await reportMatchResult(admin, {
+      matchId: target.rows[0].winner_to_match_id,
+      winnerEntryId: winner,
+    });
+    assert.ok(downstream.ok, !downstream.ok ? downstream.error : '');
+
+    return { first, winner, loser, downstreamId: target.rows[0].winner_to_match_id as string };
+  }
+
+  it('is a no-op the second time, and leaves later matches alone', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const { first, winner, loser, downstreamId } = await playOnFrom(client, gameId);
+
+      const slotsBefore = await filledSlots(client, gameId);
+      const statusesBefore = await statuses(client, gameId);
+      const downstreamKey = [...statusesBefore.keys()].find((key) => key.startsWith('WINNERS-2-'));
+      assert.ok(downstreamKey);
+      const before = await client.query('select status::text from matches where id = $1', [
+        downstreamId,
+      ]);
+      assert.equal(before.rows[0].status, 'COMPLETE', 'the later match is played');
+
+      // The retry: identical, and still believing the match has no result.
+      const again = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 4 },
+        basedOnWinnerEntryId: null,
+      });
+      assert.ok(again.ok, !again.ok ? again.error : '');
+
+      // What matters first: the match played afterwards still has its result.
+      assert.deepEqual(await statuses(client, gameId), statusesBefore, 'a later match was undone');
+      assert.deepEqual(await filledSlots(client, gameId), slotsBefore);
+
+      assert.equal(again.unchanged, true, 'nothing was written');
+      assert.equal(again.wasEdit, false, 'and it was not an edit');
+    });
+  });
+
+  it('is a no-op even from a caller that says nothing about what it saw', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const { first, winner, loser } = await playOnFrom(client, gameId);
+      const statusesBefore = await statuses(client, gameId);
+
+      const again = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 4 },
+      });
+      assert.ok(again.ok, !again.ok ? again.error : '');
+      assert.equal(again.unchanged, true);
+      assert.deepEqual(await statuses(client, gameId), statusesBefore);
+    });
+  });
+
+  it('is still an edit when the scores differ', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const ready = await readyMatches(client, gameId);
+      const first = ready[0];
+      const [winner, loser] = first.entry_ids as [string, string];
+
+      await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 4 },
+      });
+      const edited = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 7 },
+        basedOnWinnerEntryId: winner,
+      });
+      assert.ok(edited.ok, !edited.ok ? edited.error : '');
+      assert.equal(edited.wasEdit, true);
+      assert.notEqual(edited.unchanged, true);
+
+      const stored = await client.query(
+        'select score from match_participants where match_id = $1 and entry_id = $2',
+        [first.id, loser],
+      );
+      assert.equal(stored.rows[0].score, 7);
+    });
+  });
+});
+
+/*
+ * Two captains may report the same match (SPEC.md §8), and they will not always
+ * agree. The second one in used to overwrite the first silently, as an "edit".
+ * A submission now says what it believed the match's state to be, and is
+ * refused if that is no longer true — it is asked to look again instead.
+ */
+describe('a result submitted against a stale view', () => {
+  it('refuses a first report when somebody else already reported a different winner', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [a, b] = first.entry_ids as [string, string];
+
+      const one = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: a,
+        basedOnWinnerEntryId: null,
+      });
+      assert.ok(one.ok, !one.ok ? one.error : '');
+      const slotsBefore = await filledSlots(client, gameId);
+
+      const two = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: b,
+        basedOnWinnerEntryId: null,
+      });
+      assert.equal(two.ok, false);
+      assert.equal(!two.ok && two.stale, true, 'flagged so the page can reload');
+      assert.ok(!two.ok && /already/i.test(two.error), !two.ok ? two.error : '');
+
+      assert.deepEqual(await filledSlots(client, gameId), slotsBefore, 'the first report stands');
+      const winner = await client.query(
+        'select entry_id from match_participants where match_id = $1 and is_winner',
+        [first.id],
+      );
+      assert.equal(winner.rows[0].entry_id, a);
+    });
+  });
+
+  it('refuses an edit when the result it was based on has changed', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [a, b] = first.entry_ids as [string, string];
+
+      await reportMatchResult(admin, { matchId: first.id, winnerEntryId: a });
+      // Somebody flips it to b...
+      const flipped = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: b,
+        basedOnWinnerEntryId: a,
+      });
+      assert.ok(flipped.ok, !flipped.ok ? flipped.error : '');
+
+      // ...and an edit from a page that still shows a winning arrives late.
+      const late = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: a,
+        scores: { [a]: 10, [b]: 2 },
+        basedOnWinnerEntryId: a,
+      });
+      assert.equal(late.ok, false);
+      assert.equal(!late.ok && late.stale, true);
+
+      const winner = await client.query(
+        'select entry_id from match_participants where match_id = $1 and is_winner',
+        [first.id],
+      );
+      assert.equal(winner.rows[0].entry_id, b, 'the newer result stands');
+    });
+  });
+
+  it('refuses an edit when the result it was based on has been undone', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [a, b] = first.entry_ids as [string, string];
+
+      await reportMatchResult(admin, { matchId: first.id, winnerEntryId: a });
+      const undone = await undoMatch(admin, first.id);
+      assert.ok(undone.ok, !undone.ok ? undone.error : '');
+
+      const late = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: b,
+        basedOnWinnerEntryId: a,
+      });
+      assert.equal(late.ok, false, 'the result being edited no longer exists');
+
+      const status = await client.query('select status::text from matches where id = $1', [first.id]);
+      assert.equal(status.rows[0].status, 'READY');
+    });
+  });
+
+  it('accepts an edit based on the result that is actually there', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      const [first] = await readyMatches(client, gameId);
+      const [a, b] = first.entry_ids as [string, string];
+
+      await reportMatchResult(admin, { matchId: first.id, winnerEntryId: a });
+      const edited = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: b,
+        basedOnWinnerEntryId: a,
+      });
+      assert.ok(edited.ok, !edited.ok ? edited.error : '');
+      assert.equal(edited.wasEdit, true);
+    });
+  });
+});
+
 describe('a refused result changes nothing', () => {
   /*
    * reportMatchResult used to undo the old result first and validate the new
