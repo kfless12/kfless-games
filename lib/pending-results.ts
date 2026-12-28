@@ -69,6 +69,35 @@ export function removePending(list: PendingResult[], matchId: string): PendingRe
   return list.filter((item) => item.matchId !== matchId);
 }
 
+/** Whether two entries are the same submission, not merely for the same match. */
+function isSameSubmission(a: PendingResult, b: PendingResult): boolean {
+  return a.matchId === b.matchId && a.queuedAt === b.queuedAt;
+}
+
+/**
+ * Whether the entry that was sent is still the one queued for its match.
+ *
+ * It may not be. A send takes as long as the network takes, and in that time
+ * the person can change their mind and save again — which replaces the queued
+ * entry (upsertPending). Whatever comes back then is the answer to a question
+ * nobody is asking any more.
+ */
+export function isStillQueued(list: PendingResult[], sent: PendingResult): boolean {
+  return list.some((item) => isSameSubmission(item, sent));
+}
+
+/**
+ * Takes the entry that was sent off the queue — and only that one.
+ *
+ * Removing by match id is what this replaced, and it lost results: save "A
+ * won" on bad wifi, save "B won" while the first is still in flight, and when
+ * the first request finally landed it removed the queued "B won" along with
+ * itself. The server had A, the badge cleared, and nothing said B was dropped.
+ */
+export function settleSent(list: PendingResult[], sent: PendingResult): PendingResult[] {
+  return list.filter((item) => !isSameSubmission(item, sent));
+}
+
 export function markAttempted(
   list: PendingResult[],
   matchId: string,
@@ -77,6 +106,24 @@ export function markAttempted(
 ): PendingResult[] {
   return list.map((item) =>
     item.matchId === matchId
+      ? { ...item, attempts: item.attempts + 1, lastError: error, lastAttemptAt: now }
+      : item,
+  );
+}
+
+/**
+ * Records a failed send against the entry that was sent, and only that one. A
+ * newer entry for the same match has not been tried yet and must not inherit
+ * the older one's backoff.
+ */
+export function markSentAttempted(
+  list: PendingResult[],
+  sent: PendingResult,
+  error: string,
+  now: number,
+): PendingResult[] {
+  return list.map((item) =>
+    isSameSubmission(item, sent)
       ? { ...item, attempts: item.attempts + 1, lastError: error, lastAttemptAt: now }
       : item,
   );

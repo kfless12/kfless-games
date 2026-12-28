@@ -3,7 +3,9 @@ import { describe, it } from 'node:test';
 
 import {
   isRetryable,
+  isStillQueued,
   markAttempted,
+  markSentAttempted,
   MAX_PENDING,
   nextDue,
   parsePending,
@@ -11,6 +13,7 @@ import {
   removePending,
   retryDelayMs,
   serializePending,
+  settleSent,
   upsertPending,
 } from './pending-results';
 
@@ -122,6 +125,62 @@ describe('removePending and markAttempted', () => {
     assert.equal(list[1].attempts, 0);
     assert.equal(list[1].lastError, undefined);
     assert.equal(list[1].lastAttemptAt, undefined);
+  });
+});
+
+/*
+ * A send takes as long as the network takes, and the person can save again
+ * before it comes back. The reply to the first send must not clear the second
+ * one off the queue — it did, by removing on match id, and the correction was
+ * lost without a word.
+ */
+describe('a result re-saved while the first one is still being sent', () => {
+  const first = pending({ matchId: 'm', winnerEntryId: 'A', queuedAt: 1_000 });
+  const second = pending({ matchId: 'm', winnerEntryId: 'B', queuedAt: 5_000 });
+
+  it('replaces the queued entry, so only the newer one is waiting', () => {
+    const list = upsertPending([first], second);
+    assert.deepEqual(list.map((item) => item.winnerEntryId), ['B']);
+  });
+
+  it('knows the first send is no longer the one queued', () => {
+    const list = upsertPending([first], second);
+    assert.equal(isStillQueued(list, first), false);
+    assert.equal(isStillQueued(list, second), true);
+  });
+
+  it('does not take the newer entry off the queue when the old send lands', () => {
+    const list = upsertPending([first], second);
+    const after = settleSent(list, first);
+    assert.deepEqual(
+      after.map((item) => item.winnerEntryId),
+      ['B'],
+      'the correction is still waiting to be sent',
+    );
+  });
+
+  it('does take an entry off once it is the one that landed', () => {
+    const list = upsertPending([first], second);
+    assert.deepEqual(settleSent(list, second), []);
+  });
+
+  it('leaves other matches alone', () => {
+    const other = pending({ matchId: 'other', queuedAt: 1_000 });
+    assert.deepEqual(settleSent([other, first], first), [other]);
+  });
+
+  it('does not charge the old send\'s failure to the newer entry', () => {
+    const list = upsertPending([first], second);
+    const after = markSentAttempted(list, first, 'offline', 9_000);
+    assert.equal(after[0].attempts, 0, 'the newer entry has not been tried yet');
+    assert.equal(after[0].lastAttemptAt, undefined);
+  });
+
+  it('does charge a failure to the entry that was actually sent', () => {
+    const after = markSentAttempted([second], second, 'offline', 9_000);
+    assert.equal(after[0].attempts, 1);
+    assert.equal(after[0].lastAttemptAt, 9_000);
+    assert.equal(after[0].lastError, 'offline');
   });
 });
 

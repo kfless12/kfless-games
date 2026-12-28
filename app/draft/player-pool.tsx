@@ -50,7 +50,23 @@ export function PlayerPool({
    * the captain who made it — only the admin can undo. The first tap asks; the
    * second names the player and the team it is about to commit.
    */
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<{
+    playerId: string;
+    /** The pick on the clock when the first tap landed. */
+    pickNumber: number | null;
+  } | null>(null);
+  /*
+   * The question is only still open while the board is where it was when it
+   * was asked. This page refreshes every five seconds, and the team and pick
+   * number in the dialog used to follow it: open "draft Sam to Team One with
+   * pick 4", let somebody else make pick 4, and the same dialog quietly became
+   * "to Team Two with pick 5" with the Yes button still live — and still
+   * passing the server's check, because the hidden pick number had moved with
+   * it. If the clock has moved, the question is withdrawn and has to be asked
+   * again.
+   */
+  const armedFor =
+    confirming !== null && confirming.pickNumber === pickNumber ? confirming.playerId : null;
   /** The player the last submitted pick was for, so a refusal shows on their card. */
   const [submitted, setSubmitted] = useState<string | null>(null);
 
@@ -167,12 +183,12 @@ export function PlayerPool({
               <p className="mt-3 text-base italic text-muted">{player.scoutingReport}</p>
             )}
 
-            {canPick && confirming !== player.id && (
+            {canPick && armedFor !== player.id && (
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => {
-                  setConfirming(player.id);
+                  setConfirming({ playerId: player.id, pickNumber });
                   setSubmitted(null);
                 }}
                 className="btn btn-primary mt-3 w-full text-lg"
@@ -181,7 +197,7 @@ export function PlayerPool({
               </button>
             )}
 
-            {canPick && confirming === player.id && (
+            {canPick && armedFor === player.id && (
               <div
                 role="alertdialog"
                 aria-label={`Confirm drafting ${player.fullName}`}

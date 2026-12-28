@@ -444,6 +444,16 @@ export default async function GamePage({
       */}
       {admin && allMatches.length > 0 && (game.status === 'COMPLETE' || outstanding === 0) && (
         <CompleteControls
+          /*
+            Keyed on who is tied. The panel keeps the admin's coin-flip order in
+            state, taken from `ties` when it mounts — and this page refreshes
+            under it. A result corrected afterwards can create a tie that was
+            not there, or change who is in one; without a remount the panel
+            went on holding the old order, offered a live button with nothing
+            to confirm, and the server refused it until the admin left the
+            page and came back.
+          */
+          key={ties.map((group) => group.map((entry) => entry.entryId).join(',')).join('|')}
           gameId={game.id}
           status={game.status}
           outstanding={outstanding}

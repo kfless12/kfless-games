@@ -1,9 +1,9 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useState, useTransition } from 'react';
 
 import { undoResult } from './actions';
-import { emptyResultState, type ResultState } from './state';
+import { emptyResultState } from './state';
 import { usePendingSubmit } from './use-pending-submit';
 
 export type MatchSide = {
@@ -63,13 +63,24 @@ export function MatchCard({
    * server, so a dropped request is retried and the badge stays up until it
    * lands. SPEC.md §8.
    */
-  const { pending, rejected, saving, submit, retryNow, nextRetryInMs } = usePendingSubmit(
-    match.id,
-  );
-  const [undoState, undoAction, undoPending] = useActionState<ResultState, FormData>(
-    undoResult,
-    emptyResultState,
-  );
+  const { pending, message, showMessage, saving, submit, retryNow, nextRetryInMs } =
+    usePendingSubmit(match.id);
+  /*
+   * Undo is called directly rather than through useActionState, and its answer
+   * goes into the page-wide message store. An undo moves this match from
+   * "results" to "play now", which unmounts this card — and with it any state
+   * that was holding "undone, along with 3 matches that depended on it".
+   */
+  const [undoPending, startUndo] = useTransition();
+
+  function onUndo() {
+    startUndo(async () => {
+      const formData = new FormData();
+      formData.set('matchId', match.id);
+      const result = await undoResult(emptyResultState, formData);
+      showMessage(result.error ?? result.notice);
+    });
+  }
 
   const complete = match.status === 'COMPLETE';
   const live = match.status === 'IN_PROGRESS';
@@ -87,6 +98,15 @@ export function MatchCard({
   const formOpen = formToggled ?? (live || focused);
 
   const [editing, setEditing] = useState(false);
+  /*
+   * The winner this card was showing when the edit form was opened. Sent with
+   * the edit so the server can refuse it if the result has changed since
+   * (lib/engine/submit.ts). Captured at the tap rather than read at submit:
+   * the page refreshes itself while the form is open, and by then the card
+   * would be describing somebody else's change as what the editor had seen.
+   */
+  const [editBasis, setEditBasis] = useState<string | null>(null);
+  const currentWinner = match.sides.find((side) => side.isWinner === true)?.entryId ?? null;
   /*
    * Undo asks first. SPEC.md §8 makes undo recursive — undoing an early bracket
    * match clears every later match that was decided by it — and it is held by
@@ -112,8 +132,6 @@ export function MatchCard({
     !complete &&
     match.sides.every((side) => side.entryId === null);
 
-  const message = rejected ?? undoState.error ?? undoState.notice;
-
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
@@ -134,10 +152,9 @@ export function MatchCard({
       winnerEntryId,
       scores,
       // What this card was showing, so the server can refuse the result if
-      // somebody else got there first (lib/engine/submit.ts).
-      basedOnWinnerEntryId: complete
-        ? (match.sides.find((side) => side.isWinner === true)?.entryId ?? null)
-        : null,
+      // somebody else got there first (lib/engine/submit.ts). A first report
+      // is based on there being no result; an edit, on the one it opened on.
+      basedOnWinnerEntryId: complete ? editBasis : null,
     });
     setEditing(false);
   }
@@ -236,9 +253,18 @@ export function MatchCard({
       )}
 
       {message && (
-        <p role="status" className="card-hot text-base font-bold">
-          {message}
-        </p>
+        <div role="status" className="card-hot flex items-start justify-between gap-3">
+          <p className="text-base font-bold">{message}</p>
+          {/* It outlives the action that caused it, so it needs a way to go. */}
+          <button
+            type="button"
+            onClick={() => showMessage(null)}
+            aria-label="Dismiss this message"
+            className="btn btn-quiet -my-1 shrink-0 px-3"
+          >
+            OK
+          </button>
+        </div>
       )}
 
       {/* The way in to the form, for a match nobody has reported yet. */}
@@ -297,6 +323,18 @@ export function MatchCard({
             {scoreHint ?? 'Scores are optional — the winner is what counts.'}
           </p>
 
+          {/*
+            Changing the winner of a bracket match is as far-reaching as undoing
+            it: whoever went through in their place has to come back out. It is
+            said here, before the button, because the save itself does not ask.
+          */}
+          {complete && isBracketMatch && (
+            <p className="text-sm font-bold">
+              Changing who won clears every later match that depended on this one. Changing only
+              the scores does not.
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={saving} className="btn btn-primary flex-1">
               {saving ? 'Saving…' : complete ? 'Save change' : 'Save result'}
@@ -332,6 +370,7 @@ export function MatchCard({
           type="button"
           onClick={() => {
             setEditing(true);
+            setEditBasis(currentWinner);
             setConfirmingUndo(false);
           }}
           className="btn btn-quiet self-start"
@@ -353,12 +392,14 @@ export function MatchCard({
               : ' The points for this game get recomputed.'}
           </p>
           <div className="flex flex-wrap gap-2">
-            <form action={undoAction} className="flex-1">
-              <input type="hidden" name="matchId" value={match.id} />
-              <button type="submit" disabled={undoPending} className="btn btn-shout w-full">
-                {undoPending ? 'Undoing…' : 'Yes, undo'}
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={undoPending}
+              className="btn btn-shout flex-1"
+            >
+              {undoPending ? 'Undoing…' : 'Yes, undo'}
+            </button>
             <button
               type="button"
               onClick={() => setConfirmingUndo(false)}
