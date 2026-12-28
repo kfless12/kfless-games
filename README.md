@@ -161,6 +161,7 @@ lib/
   scoring.ts         the leaderboard and §6.5 tie-breakers (pure, tested)
   queue.ts           station queues, "you're up", start rules (pure, tested)
   queue-db.ts        loads the queue in one pass
+  game-view.ts       how a game's matches are grouped and ordered (pure, tested)
   pending-results.ts the localStorage retry queue (pure, tested)
   engine/
     seeding.ts       bracket order, same-team separation, byes
@@ -239,6 +240,35 @@ stay on the placings list and the match cards.
 The grand-final reset is only played if the losers side wins the grand final, so
 while it has no participants it reads "if needed" rather than "waiting" — a
 finished game showing a match still waiting reads as an unfinished game.
+
+### The game page
+
+Ordered by what people come to it for (`lib/game-view.ts`, pure and tested):
+
+1. **Play now** — matches with both sides known and no result, the one under
+   way first, then the station's queue order. The result form is one tap away;
+   it opens by itself for the match that is on and for the one a queue link
+   pointed at.
+2. The round-robin **table**, the **bracket**, or the free-for-all **heat**.
+3. **Results**, newest first — the one most likely to need fixing is the one
+   just entered. "Fix this result" opens the edit form; undo is inside it and
+   still asks before it cascades.
+4. **Still to come**, folded away: matches waiting on an earlier result show
+   nothing the bracket does not.
+
+It was one list in bracket order under the bracket. For beer pong that is
+fifteen cards, and the match somebody was waiting at the table to report sat
+several screens down.
+
+Queue links land on the match itself: `/games/<id>?match=<match>#match-<match>`.
+The hash scrolls; the query parameter is what lets the server render that card
+open, since a hash never reaches it.
+
+Match cards say who is in each entry — "Team Two — B · Kevin & Jake" — because
+which pair is B is the question at the table.
+
+Counts leave out a grand-final reset that was never needed and byes nobody
+played, so a finished beer pong bracket reads 14/14, not 14/15.
 
 ### Looking at it with real data
 

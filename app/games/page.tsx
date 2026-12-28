@@ -1,10 +1,11 @@
-import { asc, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
 
 import { requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { games, matches } from '@/lib/db/schema';
-import { FORMAT_LABELS, type GameFormat } from '@/lib/games';
+import { games, matchParticipants, matches } from '@/lib/db/schema';
+import { countPlayable, type ViewMatch } from '@/lib/game-view';
+import { FORMAT_LABELS, type GameFormat, type GameStatus, STATUS_LABELS } from '@/lib/games';
 import { EmptyState, PageHeader, SectionHeading } from '@/app/ui';
 
 export const dynamic = 'force-dynamic';
@@ -18,19 +19,36 @@ export default async function GamesPage() {
 
   const identity = await requireIdentity();
 
-  const [gameRows, matchCounts] = await Promise.all([
+  const [gameRows, matchRows] = await Promise.all([
     db.select().from(games).orderBy(asc(games.sortOrder), asc(games.name)),
+    /*
+     * One row per match with how many of its sides are filled, so the count can
+     * leave out a grand-final reset nobody needed and byes nobody played
+     * (lib/game-view.ts). A plain count(*) made a finished beer pong bracket
+     * read "14/15 played".
+     */
     db
       .select({
+        id: matches.id,
         gameId: matches.gameId,
-        total: sql<number>`count(*)::int`,
-        complete: sql<number>`count(*) filter (where ${matches.status} = 'COMPLETE')::int`,
+        bracket: matches.bracket,
+        round: matches.round,
+        slot: matches.slot,
+        status: matches.status,
+        queuePosition: matches.queuePosition,
+        completedAt: matches.completedAt,
+        filledSides: sql<number>`count(${matchParticipants.entryId})::int`,
+        totalSides: sql<number>`count(${matchParticipants.id})::int`,
       })
       .from(matches)
-      .groupBy(matches.gameId),
+      .leftJoin(matchParticipants, eq(matchParticipants.matchId, matches.id))
+      .groupBy(matches.id),
   ]);
 
-  const countsByGame = new Map(matchCounts.map((row) => [row.gameId, row]));
+  const matchesByGame = new Map<string, ViewMatch[]>();
+  for (const row of matchRows) {
+    matchesByGame.set(row.gameId, [...(matchesByGame.get(row.gameId) ?? []), row]);
+  }
 
   // Grouped by day so three days of games do not read as one long list.
   const days = [...new Set(gameRows.map((game) => game.scheduledDay))].sort((a, b) => {
@@ -61,9 +79,9 @@ export default async function GamesPage() {
               {gameRows
                 .filter((game) => game.scheduledDay === day)
                 .map((game) => {
-                  const counts = countsByGame.get(game.id);
+                  const built = matchesByGame.get(game.id);
+                  const counts = built ? countPlayable(built) : null;
                   const live = game.status === 'ACTIVE';
-                  const done = game.status === 'COMPLETE';
                   return (
                     <li key={game.id}>
                       <Link
@@ -72,8 +90,8 @@ export default async function GamesPage() {
                       >
                         <span className="flex items-center justify-between gap-2">
                           <span className="text-lg font-black underline">{game.name}</span>
-                          <span className={`chip ${done ? 'chip-quiet' : live ? 'chip-amber' : 'chip-quiet'}`}>
-                            {game.status}
+                          <span className={`chip ${live ? 'chip-amber' : 'chip-quiet'}`}>
+                            {STATUS_LABELS[game.status as GameStatus]}
                           </span>
                         </span>
                         <span className="flex flex-wrap gap-1.5">
@@ -84,9 +102,9 @@ export default async function GamesPage() {
                           {game.spansMultipleDays && (
                             <span className="chip chip-quiet">spans days</span>
                           )}
-                          {counts && (
+                          {counts && counts.total > 0 && (
                             <span className="chip chip-quiet">
-                              {counts.complete}/{counts.total} played
+                              {counts.played}/{counts.total} played
                             </span>
                           )}
                         </span>

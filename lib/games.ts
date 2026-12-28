@@ -20,6 +20,19 @@ export const FORMAT_LABELS: Record<GameFormat, string> = {
   RANKED_FFA: 'Ranked free-for-all',
 };
 
+export type GameStatus = 'DRAFT' | 'SCHEDULED' | 'ACTIVE' | 'COMPLETE';
+
+/**
+ * The status as a guest reads it. The admin screens keep the raw value, which
+ * is what the admin's buttons are named after.
+ */
+export const STATUS_LABELS: Record<GameStatus, string> = {
+  DRAFT: 'Not scheduled',
+  SCHEDULED: 'Scheduled',
+  ACTIVE: 'Under way',
+  COMPLETE: 'Complete',
+};
+
 /** Highest placement a points matrix may define. 4 teams x 2 entries is 8. */
 export const MAX_PLACEMENTS = 16;
 

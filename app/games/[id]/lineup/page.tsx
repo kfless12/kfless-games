@@ -109,15 +109,21 @@ export default async function LineupPage({ params }: { params: Promise<{ id: str
         </EmptyState>
       )}
 
+      {/*
+        A whole-team game has nothing to set. This used to offer the forms anyway
+        and say that naming players "only changes who gets the nudge" — but it
+        does not even do that: with one entry per team the whole team is nudged
+        (§7.4), only captains report (§8), and the label is the team name. The
+        form saved a list nothing reads.
+      */}
       {wholeTeamGame && editableTeams.length > 0 && gameEntries.length > 0 && (
-        <p className="card-hot text-base font-bold">
-          {game.name} is played by the whole team, so there is one entry per team and nothing to
-          divide up. Naming players here is optional — it only changes who gets the &ldquo;you&rsquo;re
-          up&rdquo; nudge.
-        </p>
+        <EmptyState>
+          {game.name} is played by the whole team, so there is one entry per team and no lineup
+          to set. Lineups only matter where a team fields more than one entry, like beer pong.
+        </EmptyState>
       )}
 
-      {editableTeams.map((team) => {
+      {!wholeTeamGame && editableTeams.map((team) => {
         const teamEntries = gameEntries.filter((entry) => entry.teamId === team.id);
         if (teamEntries.length === 0) return null;
 
@@ -172,11 +178,13 @@ export default async function LineupPage({ params }: { params: Promise<{ id: str
         );
       })}
 
-      <p className="text-sm text-muted">
-        Optional. Leave an entry blank and the whole team gets the nudge, and the captain can still
-        report the score either way.
-        {admin && ' As admin you can set any team’s lineup.'}
-      </p>
+      {!wholeTeamGame && (
+        <p className="text-sm text-muted">
+          Optional. Leave an entry blank and the whole team gets the nudge, and the captain can
+          still report the score either way.
+          {admin && ' As admin you can set any team’s lineup.'}
+        </p>
+      )}
     </main>
   );
 }

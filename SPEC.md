@@ -197,6 +197,11 @@ server: a player must be on the team that owns the entry, an entry holds at most
 `entry_size` players, and nobody may hold two entries in the same game — in beer
 pong that would mean playing themselves.
 
+The console is only offered for a game where a team fields more than one entry.
+In a whole-team game nothing reads a lineup — the whole team is nudged (§7.4),
+only captains report (§8), and the label is the team name — so there is nothing
+to set.
+
 This is not the bench/rotation logic §12 rejects. It records who is *in* an
 entry; nothing checks that they are the ones who actually played, and the 5th
 player still subs in freely.
@@ -387,6 +392,9 @@ otherwise say how to rank co-eliminated entries; this is the rule.
 - All entries compete simultaneously. One heat by default; the model supports multiple heats but V1 UI need only handle one.
 - Admin assigns placement 1..N via a drag-to-reorder list.
 - Optional `raw_score` per entry (a time, a count) shown alongside but not used for ordering.
+- Only the admin records the order, but **everyone sees the heat**: who is in
+  it before it runs, and the finishing order once it is recorded. A guest's view
+  of a free-for-all was otherwise an empty page until the game was scored.
 
 ### 6.5 Scoring
 
@@ -455,6 +463,10 @@ The default landing page for anyone with a cookie.
 ### 7.3 Polling
 
 - 10-second interval on the dashboard and queue; 5 seconds on the draft page.
+- 15 seconds on a game's page, and only while that game is scheduled or under
+  way. A bracket left open on a phone is exactly the stale-data-shown-as-current
+  case below, so it has to refresh; it is slower than the queue because it is
+  the heaviest page to render (§16.3 rule 5) and a finished game does not change.
 - **Refetch immediately on `visibilitychange` when the tab becomes visible.** Phones suspend background tabs, so a returning user would otherwise see stale data. This is the most likely real-world bug in the whole app.
 - Show a "last updated Xs ago" indicator and a reconnecting state on failure. Stale data presented as current is worse than an honest error.
 
@@ -639,6 +651,20 @@ Detailed styling is deferred; the following are structural requirements.
   Five items still clear the 44px tap target at 390px, at 78px each.
 - Every team appears with its logo and color wherever it's named.
 - Tap targets ≥ 44px. Assume unsteady hands.
+- **A game's page leads with what can be played now.** Matches with both sides
+  known and no result come first, the one under way at the top, each with its
+  result form one tap away. Then the table or bracket; then results, newest
+  first, since the result most likely to need fixing is the one just entered;
+  matches still waiting on an earlier result fold away, because they show
+  nothing the bracket does not. A link from the queue lands on the specific
+  match with its form already open.
+
+  It used to list every match in bracket order underneath the bracket. For beer
+  pong that is fifteen cards, and the one somebody was standing at the table
+  waiting to report sat several screens down between finished and unplayable
+  ones.
+- **Editing and undo sit behind one button** on a finished match, rather than as
+  two full-size buttons on every result. Undo keeps its own confirmation (§8).
 
 ---
 

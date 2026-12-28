@@ -45,7 +45,9 @@ export function CompleteControls({
   const [confirmed, setConfirmed] = useState<boolean[]>(() => ties.map(() => false));
 
   const labelFor = new Map(ties.flat().map((entry) => [entry.entryId, entry]));
-  const needsFlip = status !== 'COMPLETE' && ties.length > 0;
+  // A tie only needs settling once the table is final; mid-game it is just
+  // two teams that have not played enough to be told apart yet.
+  const needsFlip = status !== 'COMPLETE' && outstanding === 0 && ties.length > 0;
   const allConfirmed = confirmed.every(Boolean);
 
   function moveUp(groupIndex: number, entryId: string) {
@@ -72,7 +74,7 @@ export function CompleteControls({
         {status === 'COMPLETE'
           ? 'Scored. Editing any result reopens it and drops the scores until you mark it complete again.'
           : outstanding > 0
-            ? `${outstanding} match${outstanding === 1 ? '' : 'es'} still to play.`
+            ? `${outstanding} match${outstanding === 1 ? '' : 'es'} still to play. It can be scored once they are in.`
             : needsFlip
               ? 'Everything is played, but the table has a tie the rules cannot break.'
               : 'Everything is played. Marking it complete writes the points.'}
@@ -138,7 +140,12 @@ export function CompleteControls({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {status !== 'COMPLETE' && (
+        {/*
+          Not offered while there is still something to play. It was always
+          there, and tapping it early only ever produced "4 matches still to
+          play" — the sentence already printed above it.
+        */}
+        {status !== 'COMPLETE' && outstanding === 0 && (
           <form action={completeAction}>
             <input type="hidden" name="gameId" value={gameId} />
             {needsFlip && (

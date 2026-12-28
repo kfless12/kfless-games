@@ -11,6 +11,12 @@ export type MatchSide = {
   label: string | null;
   /** The short preview form — see lib/entries.ts and SPEC.md §7.4. */
   shortLabel: string | null;
+  /**
+   * Who is in this entry, as first names. Empty when nobody is assigned or the
+   * whole team plays. "Team Two — B" does not say which two people that is, and
+   * that is the question at the table.
+   */
+  players: string[];
   teamName: string | null;
   teamColor: string | null;
   score: number | null;
@@ -38,10 +44,19 @@ export function MatchCard({
   match,
   canReport,
   label,
+  anchor,
+  focused = false,
+  scoreHint,
 }: {
   match: MatchCardData;
   canReport: boolean;
   label: string;
+  /** The element id a link from the queue lands on. */
+  anchor: string;
+  /** True when a link from the queue pointed at this match. */
+  focused?: boolean;
+  /** Shown under the score boxes when the format has a rule about them. */
+  scoreHint?: string;
 }) {
   /*
    * Result entry goes through the pending queue rather than straight at the
@@ -55,18 +70,34 @@ export function MatchCard({
     undoResult,
     emptyResultState,
   );
+
+  const complete = match.status === 'COMPLETE';
+  const live = match.status === 'IN_PROGRESS';
+  const playable = match.sides.length > 0 && match.sides.every((side) => side.entryId !== null);
+
+  /*
+   * The report form opens itself for the match that is under way and for the
+   * one a queue link pointed at — those are the ones about to be reported.
+   * Everything else waits behind a button: the admin can report anything, and
+   * four open forms in a row pushed the bracket off the bottom of the phone.
+   *
+   * null means "nobody has touched it yet, follow the default".
+   */
+  const [formToggled, setFormToggled] = useState<boolean | null>(null);
+  const formOpen = formToggled ?? (live || focused);
+
   const [editing, setEditing] = useState(false);
   /*
    * Undo asks first. SPEC.md §8 makes undo recursive — undoing an early bracket
-   * match clears every later match that was decided by it — and the button sits
-   * next to "Change result" on a phone, held by someone who has been drinking.
-   * A mis-tap there silently deletes most of a tournament, so it takes two taps
-   * and the second one says what it will do.
+   * match clears every later match that was decided by it — and it is held by
+   * someone who has been drinking. A mis-tap there silently deletes most of a
+   * tournament, so it takes two taps and the second one says what it will do.
    */
   const [confirmingUndo, setConfirmingUndo] = useState(false);
 
-  const complete = match.status === 'COMPLETE';
-  const playable = match.sides.every((side) => side.entryId !== null);
+  // Only a bracket result cascades; a round robin or heat result stands alone.
+  const isBracketMatch =
+    match.bracket === 'WINNERS' || match.bracket === 'LOSERS' || match.bracket === 'GRAND_FINAL';
 
   /*
    * The grand-final reset is played only if the losers-bracket side wins the
@@ -75,15 +106,12 @@ export function MatchCard({
    * mid-tournament it implies a match that is coming when it may never be.
    * Same treatment as the bracket view.
    */
-  // Only a bracket result cascades; a round robin or heat result stands alone.
-  const isBracketMatch =
-    match.bracket === 'WINNERS' || match.bracket === 'LOSERS' || match.bracket === 'GRAND_FINAL';
-
   const conditional =
     match.bracket === 'GRAND_FINAL' &&
     match.round === 2 &&
     !complete &&
     match.sides.every((side) => side.entryId === null);
+
   const message = rejected ?? undoState.error ?? undoState.notice;
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -114,13 +142,28 @@ export function MatchCard({
     setEditing(false);
   }
 
+  const chip = complete
+    ? { text: 'Final', className: 'chip chip-quiet' }
+    : live
+      ? { text: 'On now', className: 'chip chip-amber' }
+      : playable
+        ? { text: 'Ready', className: 'chip' }
+        : conditional
+          ? { text: 'If needed', className: 'chip chip-quiet' }
+          : { text: 'Waiting', className: 'chip chip-quiet' };
+
+  const showForm = canReport && playable && (complete ? editing : formOpen);
+
   return (
-    <li className={`card-quiet flex flex-col gap-3 ${complete ? '' : playable ? 'border-ink' : ''}`}>
+    <li
+      id={anchor}
+      className={`flex scroll-mt-4 flex-col gap-3 ${
+        live ? 'card-hot' : `card-quiet ${!complete && playable ? 'border-ink' : ''}`
+      } ${focused ? 'outline outline-[3px] outline-offset-2 outline-amber-bright' : ''}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-black uppercase tracking-widest text-muted">{label}</span>
-        <span className={`chip ${complete ? 'chip-quiet' : playable ? 'chip-amber' : 'chip-quiet'}`}>
-          {complete ? 'Final' : playable ? 'Ready' : conditional ? 'If needed' : 'Waiting'}
-        </span>
+        <span className={chip.className}>{chip.text}</span>
       </div>
 
       {conditional && (
@@ -130,27 +173,42 @@ export function MatchCard({
       )}
 
       {!conditional && (
-      <ul className="flex flex-col gap-1">
-        {match.sides.map((side, index) => (
-          <li
-            key={side.entryId ?? `empty-${index}`}
-            className="flex items-center justify-between gap-3 text-base"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              {side.teamColor && (
-                <span aria-hidden className="swatch" style={{ backgroundColor: side.teamColor }} />
-              )}
-              <span className={side.isWinner ? 'font-black' : side.isWinner === false ? 'text-muted' : ''}>
-                {side.label ?? <span className="text-muted">Waiting…</span>}
+        <ul className="flex flex-col gap-1.5">
+          {match.sides.map((side, index) => (
+            <li
+              key={side.entryId ?? `empty-${index}`}
+              className="flex items-center justify-between gap-3 text-base"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {side.teamColor && (
+                  <span aria-hidden className="swatch" style={{ backgroundColor: side.teamColor }} />
+                )}
+                <span className="min-w-0">
+                  <span
+                    className={`block leading-tight ${
+                      side.isWinner
+                        ? 'font-black'
+                        : side.isWinner === false
+                          ? 'text-muted'
+                          : 'font-semibold'
+                    }`}
+                  >
+                    {side.label ?? <span className="font-normal text-muted">Waiting…</span>}
+                  </span>
+                  {side.players.length > 0 && (
+                    <span className="block text-sm leading-tight text-muted">
+                      {side.players.join(' & ')}
+                    </span>
+                  )}
+                </span>
               </span>
-            </span>
-            <span className="flex shrink-0 items-center gap-2 tabular-nums">
-              {side.score !== null && <span className="font-bold">{side.score}</span>}
-              {side.isWinner && <span aria-label="winner">✓</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
+              <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                {side.score !== null && <span className="font-bold">{side.score}</span>}
+                {side.isWinner && <span aria-label="winner">✓</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {/*
@@ -162,14 +220,16 @@ export function MatchCard({
         <div role="status" className="card-shout flex flex-col gap-2 p-3">
           <p className="text-base font-bold">
             Not saved yet — will keep trying
-            {pending.attempts > 0 && ` (${pending.attempts} ${pending.attempts === 1 ? 'try' : 'tries'})`}
+            {pending.attempts > 0 &&
+              ` (${pending.attempts} ${pending.attempts === 1 ? 'try' : 'tries'})`}
           </p>
           <p className="text-sm">
             {pending.lastError ?? 'Sending…'}
-            {pending.attempts > 0 && nextRetryInMs > 0 &&
-              ` · retrying every ${Math.round(nextRetryInMs / 1000)}s`}
+            {pending.attempts > 0 &&
+              nextRetryInMs > 0 &&
+              ` · next try within ${Math.round(nextRetryInMs / 1000)}s`}
           </p>
-          <button type="button" onClick={retryNow} className="btn btn-primary min-h-[2.5rem]">
+          <button type="button" onClick={retryNow} className="btn btn-primary">
             Try now
           </button>
         </div>
@@ -181,24 +241,42 @@ export function MatchCard({
         </p>
       )}
 
-      {canReport && playable && (complete ? editing : true) && (
+      {/* The way in to the form, for a match nobody has reported yet. */}
+      {canReport && playable && !complete && !formOpen && (
+        <button
+          type="button"
+          onClick={() => setFormToggled(true)}
+          className="btn btn-primary w-full"
+        >
+          Report result
+        </button>
+      )}
+
+      {showForm && (
         <form onSubmit={onSubmit} className="flex flex-col gap-3 border-t-2 border-rule pt-3">
           <input type="hidden" name="matchId" value={match.id} />
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-base font-semibold">Who won?</legend>
+            <legend className="text-base font-black uppercase tracking-wide">Who won?</legend>
             {match.sides.map((side) =>
               side.entryId ? (
-                <label key={side.entryId} className="flex items-center gap-3 text-base">
+                <label key={side.entryId} className="flex min-h-11 items-center gap-3 text-base">
                   <input
                     type="radio"
                     name="winnerEntryId"
                     value={side.entryId}
                     defaultChecked={side.isWinner === true}
                     required
-                    className="size-6"
+                    className="size-6 shrink-0 accent-[var(--amber)]"
                   />
-                  <span className="flex-1">{side.label}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold leading-tight">{side.label}</span>
+                    {side.players.length > 0 && (
+                      <span className="block text-sm leading-tight text-muted">
+                        {side.players.join(' & ')}
+                      </span>
+                    )}
+                  </span>
                   <input
                     type="number"
                     inputMode="numeric"
@@ -206,44 +284,67 @@ export function MatchCard({
                     max={999}
                     name={`score-${side.entryId}`}
                     defaultValue={side.score ?? ''}
-                    placeholder="cups"
+                    placeholder="score"
                     aria-label={`Score for ${side.label}`}
-                    className="field w-20 shrink-0 px-2"
+                    className="field w-20 shrink-0 px-2 text-center"
                   />
                 </label>
               ) : null,
             )}
           </fieldset>
 
+          <p className="text-sm text-muted">
+            {scoreHint ?? 'Scores are optional — the winner is what counts.'}
+          </p>
+
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={saving} className="btn btn-primary flex-1">
               {saving ? 'Saving…' : complete ? 'Save change' : 'Save result'}
             </button>
-            {complete && (
-              <button type="button" onClick={() => setEditing(false)} className="btn btn-quiet">
-                Cancel
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => (complete ? setEditing(false) : setFormToggled(false))}
+              className="btn btn-quiet"
+            >
+              Cancel
+            </button>
           </div>
+
+          {/*
+            Undo lives inside the edit panel, not next to the result. It used
+            to sit on every finished card as a second full-size button, and
+            there are fourteen of those on a played-out bracket.
+          */}
+          {complete && !confirmingUndo && (
+            <button
+              type="button"
+              onClick={() => setConfirmingUndo(true)}
+              className="btn btn-quiet w-full"
+            >
+              Undo this result instead
+            </button>
+          )}
         </form>
       )}
 
-      {canReport && complete && !editing && !confirmingUndo && (
-        <div className="flex flex-wrap gap-2 border-t-2 border-rule pt-3">
-          <button type="button" onClick={() => setEditing(true)} className="btn">
-            Change result
-          </button>
-          <button type="button" onClick={() => setConfirmingUndo(true)} className="btn">
-            Undo
-          </button>
-        </div>
+      {canReport && complete && !editing && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(true);
+            setConfirmingUndo(false);
+          }}
+          className="btn btn-quiet self-start"
+        >
+          Fix this result
+        </button>
       )}
 
-      {canReport && complete && !editing && confirmingUndo && (
+      {canReport && complete && editing && confirmingUndo && (
         <div
           role="alertdialog"
           aria-label="Confirm undo"
-          className="card-shout flex flex-col gap-2 border-t-2 border-rule p-3"
+          className="card-shout flex flex-col gap-2 p-3"
         >
           <p className="text-base font-bold">
             Undo this result?

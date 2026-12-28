@@ -53,15 +53,13 @@ export function FfaForm({ matchId, entries }: { matchId: string; entries: FfaEnt
             key={entry.entryId}
             className="card-quiet flex items-center gap-2 p-3"
           >
-            <span className="w-8 shrink-0 text-lg font-black tabular-nums">{index + 1}</span>
+            <span className="w-6 shrink-0 text-lg font-black tabular-nums">{index + 1}</span>
             {entry.teamColor && (
-              <span
-                aria-hidden
-                className="inline-block size-3 shrink-0 rounded-full"
-                style={{ backgroundColor: entry.teamColor }}
-              />
+              <span aria-hidden className="swatch" style={{ backgroundColor: entry.teamColor }} />
             )}
-            <span className="min-w-0 flex-1 text-base font-semibold">{entry.label}</span>
+            <span className="min-w-0 flex-1 text-base font-semibold leading-tight">
+              {entry.label}
+            </span>
 
             <input type="hidden" name={`placement-${entry.entryId}`} value={index + 1} />
             <input
@@ -71,17 +69,22 @@ export function FfaForm({ matchId, entries }: { matchId: string; entries: FfaEnt
               name={`raw-${entry.entryId}`}
               defaultValue={entry.rawScore ?? ''}
               placeholder="—"
-              aria-label={`Raw score for ${entry.label}`}
-              className="field w-16 shrink-0 px-2"
+              aria-label={`Time or count for ${entry.label}`}
+              className="field w-14 shrink-0 px-1 text-center"
             />
 
-            <span className="flex shrink-0 flex-col gap-1">
+            {/*
+              Side by side at 44px each. They were stacked at 32px, under the
+              tap target SPEC.md §11 sets, on the one form where a slip
+              reorders who won.
+            */}
+            <span className="flex shrink-0 gap-1">
               <button
                 type="button"
                 onClick={() => move(index, -1)}
                 disabled={index === 0}
                 aria-label={`Move ${entry.label} up`}
-                className="size-8 rounded border-2 border-ink text-sm font-bold disabled:opacity-30"
+                className="size-11 rounded-lg border-2 border-ink text-lg font-black disabled:opacity-30"
               >
                 ↑
               </button>
@@ -90,7 +93,7 @@ export function FfaForm({ matchId, entries }: { matchId: string; entries: FfaEnt
                 onClick={() => move(index, 1)}
                 disabled={index === order.length - 1}
                 aria-label={`Move ${entry.label} down`}
-                className="size-8 rounded border-2 border-ink text-sm font-bold disabled:opacity-30"
+                className="size-11 rounded-lg border-2 border-ink text-lg font-black disabled:opacity-30"
               >
                 ↓
               </button>
