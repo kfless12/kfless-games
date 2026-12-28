@@ -193,12 +193,20 @@ async function main() {
 
       // Reset the draft too. onConflictDoNothing would leave a half-finished
       // draft from a previous run pointing at players that no longer exist.
+      // The announcement goes with it: a message posted to the demo roster has
+      // nothing to say to the real one.
       await tx
         .insert(eventState)
         .values({ id: 1, draftStatus: 'NOT_STARTED', draftPaused: false })
         .onConflictDoUpdate({
           target: eventState.id,
-          set: { draftStatus: 'NOT_STARTED', draftPaused: false, updatedAt: new Date() },
+          set: {
+            draftStatus: 'NOT_STARTED',
+            draftPaused: false,
+            announcement: null,
+            announcementAt: null,
+            updatedAt: new Date(),
+          },
         });
 
       await tx.insert(auditLog).values({

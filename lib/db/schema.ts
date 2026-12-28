@@ -570,7 +570,29 @@ export const eventState = pgTable(
     id: integer('id').primaryKey().default(1),
     draftStatus: draftStatusEnum('draft_status').notNull().default('NOT_STARTED'),
     draftPaused: boolean('draft_paused').notNull().default(false),
+
+    /*
+     * The one announcement on show — SPEC.md §17.4. Columns on the row every
+     * dashboard poll already reads, not a table: there is only ever one current
+     * message, so showing it costs no query, and its history is the audit log.
+     */
+    announcement: text('announcement'),
+    announcementAt: timestamp('announcement_at', { withTimezone: true }),
+
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [check('event_state_singleton', sql`${table.id} = 1`)],
+  (table) => [
+    check('event_state_singleton', sql`${table.id} = 1`),
+    // Mirrors lib/announcement.ts, so a bug there cannot put an essay on every phone.
+    check(
+      'event_state_announcement_shape',
+      sql`${table.announcement} is null
+        or (btrim(${table.announcement}) <> '' and char_length(${table.announcement}) <= 280)`,
+    ),
+    // A message always has the time it went up, and there is no time without one.
+    check(
+      'event_state_announcement_has_time',
+      sql`(${table.announcement} is null) = (${table.announcementAt} is null)`,
+    ),
+  ],
 );

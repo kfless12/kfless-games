@@ -6,9 +6,11 @@ import type { AdminActionState } from './state';
 
 import { eq } from 'drizzle-orm';
 
+import { parseAnnouncement } from '@/lib/announcement';
 import { recordAudit } from '@/lib/audit';
 import { getDb } from '@/lib/db';
-import { players } from '@/lib/db/schema';
+import { eventState, players } from '@/lib/db/schema';
+import { readEventState } from '@/lib/draft-state';
 import { parsePlayerIdentity } from '@/lib/profile';
 import { isUuid } from '@/lib/uuid';
 import {
@@ -182,3 +184,70 @@ function mentionsConstraint(error: unknown, constraint: string): boolean {
   }
   return false;
 }
+
+/**
+ * Posts, replaces or takes down the announcement — SPEC.md §17.4. Admin only,
+ * and logged with the text it replaced, which is what makes taking one down
+ * reversible: the old words are in the audit log, and still in the box.
+ */
+export async function saveAnnouncement(
+  _previous: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const actor = await requireAdmin();
+  if (!actor) return { error: 'Not allowed.', notice: null };
+
+  const operation = String(formData.get('operation') ?? '');
+  if (operation !== 'post' && operation !== 'clear') {
+    return { error: 'Unknown operation.', notice: null };
+  }
+
+  const db = getDb();
+  const current = (await readEventState(db))?.announcement ?? null;
+
+  if (operation === 'clear') {
+    if (current === null) return { error: null, notice: 'There is nothing up to take down.' };
+
+    await db
+      .update(eventState)
+      .set({ announcement: null, announcementAt: null, updatedAt: new Date() })
+      .where(eq(eventState.id, 1));
+
+    await recordAudit(
+      { actor, action: 'announcement.clear', targetType: 'event', before: { text: current } },
+      db,
+    );
+    revalidateAnnouncement();
+    return { error: null, notice: 'Taken down. The words are still in the box if you want them back.' };
+  }
+
+  const parsed = parseAnnouncement(formData.get('text'));
+  if (!parsed.ok) return { error: parsed.error, notice: null };
+
+  if (parsed.text === current) return { error: null, notice: 'That is already up.' };
+
+  await db
+    .update(eventState)
+    .set({ announcement: parsed.text, announcementAt: new Date(), updatedAt: new Date() })
+    .where(eq(eventState.id, 1));
+
+  await recordAudit(
+    {
+      actor,
+      action: 'announcement.post',
+      targetType: 'event',
+      before: current === null ? undefined : { text: current },
+      after: { text: parsed.text },
+    },
+    db,
+  );
+  revalidateAnnouncement();
+  return { error: null, notice: 'Posted. Every phone shows it within ten seconds.' };
+}
+
+function revalidateAnnouncement() {
+  revalidatePath('/admin');
+  revalidatePath('/');
+  revalidatePath('/queue');
+}
+

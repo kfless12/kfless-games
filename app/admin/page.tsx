@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { isAdmin, listCredentials, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { players, teams } from '@/lib/db/schema';
+import { readEventState } from '@/lib/draft-state';
 
 import { PageHeader, SectionHeading } from '@/app/ui';
 
+import { AnnouncementForm } from './announcement-form';
 import { CredentialTable } from './credential-table';
 import { ElevateForm } from './elevate-form';
 
@@ -63,7 +65,11 @@ export default async function AdminPage() {
     .leftJoin(teams, eq(players.teamId, teams.id))
     .orderBy(asc(players.fullName));
 
-  const [credentials, origin] = await Promise.all([listCredentials(), currentOrigin()]);
+  const [credentials, origin, eventState] = await Promise.all([
+    listCredentials(),
+    currentOrigin(),
+    readEventState(db),
+  ]);
   const credentialByPlayer = new Map(credentials.map((c) => [c.playerId, c]));
 
   const rows = roster.map((player) => {
@@ -100,6 +106,8 @@ export default async function AdminPage() {
           Audit log
         </Link>
       </nav>
+
+      <AnnouncementForm current={eventState?.announcement ?? null} />
 
       <dl className="card flex flex-wrap gap-x-8 gap-y-2 text-base">
         <Stat label="Players" value={`${rows.length} / 17`} />

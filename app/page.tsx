@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import Link from 'next/link';
 
+import { AnnouncementBanner } from '@/app/announcement-banner';
 import { Poller } from '@/app/poller';
 import { ResultsFeed } from '@/app/results-feed';
 import { isAdmin, requireIdentity } from '@/lib/auth';
@@ -123,6 +124,13 @@ export default async function Dashboard() {
     <Shell>
       {/* SPEC.md §7.2: large and unmissable, with the station name. */}
       {youreUp.length > 0 && <YoureUpBanner hits={youreUp} />}
+
+      {/* SPEC.md §17.4. Off the event_state row this page reads anyway. */}
+      <AnnouncementBanner
+        text={eventState?.announcement}
+        postedAt={eventState?.announcementAt}
+        now={now}
+      />
 
       {draft && myPick && draft.onTheClock && (
         <section role="alert" className="card-shout foam-edge mt-3">

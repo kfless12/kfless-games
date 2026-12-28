@@ -344,3 +344,53 @@ describe('credentials and event_state', () => {
     await expectRejected(`insert into event_state (id) values (2)`, 'event_state_singleton');
   });
 });
+
+/*
+ * SPEC.md §17.4. The row may not exist on a database nobody has opened the app
+ * against, so every statement makes sure of it first.
+ */
+describe('the announcement on event_state', () => {
+  const ENSURE_ROW = `insert into event_state (id) values (1) on conflict do nothing`;
+
+  it('accepts a short message with the time it went up', async () => {
+    await expectAccepted([
+      ENSURE_ROW,
+      `update event_state set announcement = 'Lunch at 1.', announcement_at = now() where id = 1`,
+    ]);
+  });
+
+  it('refuses a message past 280 characters, and takes exactly 280', async () => {
+    await expectAccepted([
+      ENSURE_ROW,
+      `update event_state set announcement = repeat('x', 280), announcement_at = now() where id = 1`,
+    ]);
+    await expectRejected(
+      [
+        ENSURE_ROW,
+        `update event_state set announcement = repeat('x', 281), announcement_at = now() where id = 1`,
+      ],
+      'event_state_announcement_shape',
+    );
+  });
+
+  it('refuses a message that is only spaces', async () => {
+    await expectRejected(
+      [ENSURE_ROW, `update event_state set announcement = '   ', announcement_at = now() where id = 1`],
+      'event_state_announcement_shape',
+    );
+  });
+
+  it('refuses a message with no time, and a time with no message', async () => {
+    await expectRejected(
+      [
+        ENSURE_ROW,
+        `update event_state set announcement = 'Lunch at 1.', announcement_at = null where id = 1`,
+      ],
+      'event_state_announcement_has_time',
+    );
+    await expectRejected(
+      [ENSURE_ROW, `update event_state set announcement = null, announcement_at = now() where id = 1`],
+      'event_state_announcement_has_time',
+    );
+  });
+});

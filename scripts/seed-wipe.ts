@@ -31,7 +31,7 @@ export const WIPED_TABLES = [games, auditLog, credentials, images, teams, player
 /** Tables a reset deliberately leaves alone, and why. */
 export const KEPT_TABLES: Record<string, string> = {
   event_state:
-    'The single-row draft status. The seed resets it to NOT_STARTED rather than deleting it.',
+    'One row: the draft status and the announcement. The seed resets it (draft to NOT_STARTED, announcement cleared) rather than deleting it.',
   auth_attempts:
     'Rate-limit history per IP. It is about devices rather than the roster, and prunes itself.',
 };

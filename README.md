@@ -804,6 +804,17 @@ leader. It is a ceiling, worked out in `lib/points-remaining.ts` and checked
 against the real round-robin schedule. It never says a team is out — more games
 can be added at any time.
 
+### Announcements
+
+On `/admin`, type one short message and **Post**. It shows on every dashboard,
+the queue and the big screen within ten seconds — the pages are already
+polling, so nothing is pushed. **Replace** swaps it, **Take it down** removes
+it and leaves the words in the box in case you want them back.
+
+Plain text only, 280 characters, four lines. It lives on the `event_state` row
+(migration `0008`), every change is in the audit log, and a roster reset clears
+it.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from
@@ -888,8 +899,9 @@ the **pooling** URL for the Worker secret. A deploy that adds no migration is
 just `npm run cf:deploy`.
 
 `npm run db:migrate` is safe to run every time — it applies only what the
-database has not had yet. Migration `0007` (the pick-order constraint) is the
-newest; run it before the next deploy.
+database has not had yet. Run it before every deploy that follows a `git pull`:
+one command applies whatever is new (`0007` the pick-order constraint, `0008`
+the announcement, and anything after).
 
 ### Getting in as admin once it is deployed
 

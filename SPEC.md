@@ -1108,3 +1108,21 @@ games as the weekend goes (§4.3), so "cannot be caught" would hold only until
 the next one appeared. The number is derived on every read; reopening a game
 puts its points back.
 
+### 17.4 Announcements
+
+The admin can put one short message on every dashboard, the queue and the big
+screen (§17.5): "Lunch at 1. Beer pong finals at 3." It appears within one
+poll (§7.3) — nothing is pushed, in keeping with §12.
+
+- One message at a time. Posting replaces the one that is up.
+- Plain text, up to 280 characters and four lines, rendered as text and never
+  as markup.
+- Stored on `event_state` — two columns on the single row the dashboard reads
+  on every poll anyway, so showing it costs no query — with check constraints
+  mirroring the limits (migration `0008`).
+- Admin only, enforced in the action, and audited with the text it replaced.
+  Taking a message down leaves the words in the box, so putting it back is one
+  tap; the audit log has every earlier one.
+- A roster reset clears it. A message posted to the demo roster has nothing to
+  say to the real one.
+

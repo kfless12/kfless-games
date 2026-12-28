@@ -1,7 +1,10 @@
 import Link from 'next/link';
 
+import { AnnouncementBanner } from '@/app/announcement-banner';
 import { Poller } from '@/app/poller';
 import { isAdmin, requireIdentity } from '@/lib/auth';
+import { getDb } from '@/lib/db';
+import { readEventState } from '@/lib/draft-state';
 import { authorizeSubmission } from '@/lib/engine/submit';
 import { authorizeQueueStart, buildStationQueues, startableMatchIds } from '@/lib/queue';
 import { loadQueueMatches } from '@/lib/queue-db';
@@ -20,7 +23,10 @@ export const dynamic = 'force-dynamic';
  */
 export default async function QueuePage() {
   const identity = await requireIdentity();
-  const matches = await loadQueueMatches();
+
+  // One handle for both reads — lib/db/index.ts.
+  const db = getDb();
+  const [matches, eventState] = await Promise.all([loadQueueMatches(db), readEventState(db)]);
   const queues = buildStationQueues(matches);
   const admin = isAdmin(identity);
 
@@ -78,6 +84,12 @@ export default async function QueuePage() {
       />
 
       <Poller intervalMs={10_000} />
+
+      <AnnouncementBanner
+        text={eventState?.announcement}
+        postedAt={eventState?.announcementAt}
+        now={new Date()}
+      />
 
       <QueueView
         queues={queues}

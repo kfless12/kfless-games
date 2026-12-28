@@ -57,6 +57,13 @@
       "when": 1798432206300,
       "tag": "0007_draft_position_deferrable",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798474097763,
+      "tag": "0008_announcement",
+      "breakpoints": true
     }
   ]
 }
