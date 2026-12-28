@@ -38,6 +38,16 @@ export function Poller({
     let cancelled = false;
 
     async function refetch() {
+      /*
+       * Not while the tab is hidden. Nobody is looking, the visibilitychange
+       * handler below refetches the moment they are, and every tick is two
+       * requests to the host — which on Cloudflare's free plan come out of a
+       * daily allowance (SPEC.md §16.3 rule 5). A phone suspends a hidden tab
+       * by itself; a laptop or a tablet with the app in a background tab does
+       * not, and would poll all weekend.
+       */
+      if (document.visibilityState === 'hidden') return;
+
       try {
         const response = await fetch('/api/pulse', { cache: 'no-store' });
         if (!response.ok) throw new Error(String(response.status));

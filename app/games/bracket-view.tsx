@@ -32,9 +32,10 @@ const BRACKET_TITLES: Record<string, string> = {
   GRAND_FINAL: 'Grand final',
 };
 
-function roundLabel(bracket: string, round: number, lastRound: number): string {
+function roundLabel(bracket: string, round: number, lastRound: number, single: boolean): string {
   if (bracket === 'GRAND_FINAL') return round === 2 ? 'Reset' : 'Final';
-  if (bracket === 'WINNERS' && round === lastRound) return 'W final';
+  // A single elimination has one bracket, so its last round is simply the final.
+  if (bracket === 'WINNERS' && round === lastRound) return single ? 'Final' : 'W final';
   if (bracket === 'LOSERS' && round === lastRound) return 'L final';
   return `Round ${round}`;
 }
@@ -46,6 +47,10 @@ export function BracketView({ matches }: { matches: MatchCardData[] }) {
 
   if (brackets.length === 0) return null;
 
+  // Only a winners bracket: a single elimination. Calling it the "winners
+  // bracket", with a "W final", implies a losers bracket that does not exist.
+  const single = brackets.length === 1 && brackets[0] === 'WINNERS';
+
   return (
     <div className="flex flex-col gap-5">
       {brackets.map((bracket) => {
@@ -56,7 +61,7 @@ export function BracketView({ matches }: { matches: MatchCardData[] }) {
           .sort((a, b) => a - b)
           .map((round) => ({
             round,
-            label: roundLabel(bracket, round, lastRound),
+            label: roundLabel(bracket, round, lastRound, single),
             matches: inBracket
               .filter((match) => match.round === round)
               .sort((a, b) => a.slot - b.slot),
@@ -64,9 +69,11 @@ export function BracketView({ matches }: { matches: MatchCardData[] }) {
 
         return (
           <section key={bracket} className="flex flex-col gap-2">
-            <h3 className="text-base font-black uppercase tracking-wide text-amber">
-              {BRACKET_TITLES[bracket] ?? bracket}
-            </h3>
+            {!single && (
+              <h3 className="text-base font-black uppercase tracking-wide text-amber">
+                {BRACKET_TITLES[bracket] ?? bracket}
+              </h3>
+            )}
 
             {/*
               The scroller. overflow-x here rather than on the page, so the body

@@ -808,8 +808,19 @@ it, and with every route `force-dynamic` there is nothing to cache.
 
 ### Costs and limits
 
-The Worker bundles to **1.54 MB gzipped**, inside the 3 MB Workers Free limit.
-Check it again after adding a dependency; `npm run cf:build` prints it.
+The Worker bundles to **1.70 MB gzipped**, inside the 3 MB Workers Free limit.
+Check it again after adding a dependency. The upload prints it; to see it
+without deploying:
+
+```bash
+npm run cf:build
+```
+
+```bash
+npx wrangler deploy --dry-run --outdir /tmp/kfless-worker
+```
+
+and read the "Total Upload … gzip" line.
 
 Workers also meters **CPU time per request**, and the budget depends on the
 plan — small on Free (on the order of 10 ms), generous on the paid plan. I/O
@@ -817,6 +828,19 @@ waits do not count; rendering does. Observability is on in `wrangler.jsonc`, so
 the Cloudflare dashboard shows CPU time per request: confirm the plan and look
 at the numbers for the dashboard and queue pages with the dry-run data loaded,
 before 17 phones start polling every 10 seconds.
+
+The Free plan also allows **100,000 requests a day**, and polling is what spends
+them. Each poll is two requests (the pulse, then the refresh), so a phone with
+the dashboard open costs 12 a minute — about 720 an hour. Seventeen phones for
+an hour each is roughly 12,000, and the cap works out to about 140 phone-hours
+a day. Past it, every request fails with error 1027 until midnight UTC. The
+poller stops while its tab is hidden, so a laptop left on a background tab does
+not count against it.
+
+Both limits — 10 ms of CPU per request, 100,000 requests a day — are the Free
+plan's ([Cloudflare's limits page](https://developers.cloudflare.com/workers/platform/limits/)).
+The paid plan lifts both. For one weekend with no second chance, that is the
+cheap way to stop thinking about either.
 
 The Postgres provider is the part likely to have a free-tier expiry — check
 before the event.

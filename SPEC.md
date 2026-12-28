@@ -515,6 +515,8 @@ a link or asking for a code.
   case below, so it has to refresh; it is slower than the queue because it is
   the heaviest page to render (§16.3 rule 5) and a finished game does not change.
 - **Refetch immediately on `visibilitychange` when the tab becomes visible.** Phones suspend background tabs, so a returning user would otherwise see stale data. This is the most likely real-world bug in the whole app.
+- **Do not poll while the tab is hidden.** Nobody is looking, the refetch above
+  covers the return, and requests are metered (§16.3 rule 5).
 - Show a "last updated Xs ago" indicator and a reconnecting state on failure. Stale data presented as current is worse than an honest error.
 
 ---
@@ -890,15 +892,27 @@ change that breaks one is a bug even if `npm test` is green.
    query cache is on by default with a 60-second TTL, and this app polls every
    5–10 seconds and derives everything at read time, so a 60-second read cache
    would show stale standings and a stale queue.
-4. **Bundle size.** The Worker bundle was 1.54 MB gzipped against a 3 MB limit
-   on the Free plan. Check it after adding any dependency; `npm run cf:build`
-   prints it.
-5. **CPU time.** Workers meters CPU time per request, and the budget depends on
-   the plan — the Free plan's is small (on the order of 10 ms), the paid plan's
-   is not. I/O waits do not count; rendering does. Observability is enabled in
-   `wrangler.jsonc`, so the dashboard shows CPU time per request. Confirm the
-   plan and the numbers on the dashboard and queue pages before the event,
-   with the dry-run data loaded.
+4. **Bundle size.** The Worker bundle is 1.70 MB gzipped against a 3 MB limit
+   on the Free plan (it was 1.54 MB when first measured, and 1.63 MB before the
+   usability pass in §16.6). Check it after adding any dependency. The upload
+   step prints it; to see it without deploying, run `npm run cf:build` and then
+   `npx wrangler deploy --dry-run --outdir <somewhere>` and read "Total Upload".
+5. **CPU time, and requests per day.** Workers meters CPU time per request, and
+   the budget depends on the plan — the Free plan's is 10 ms, the paid plan's
+   is not a constraint here. I/O waits do not count; rendering does.
+   Observability is enabled in `wrangler.jsonc`, so the dashboard shows CPU
+   time per request. Confirm the plan and the numbers on the dashboard and
+   queue pages before the event, with the dry-run data loaded.
+
+   The Free plan also caps **requests at 100,000 a day**, and polling is what
+   spends them: every tick is two requests — the pulse and the refresh (§7.3)
+   — so one phone with the dashboard open costs 12 a minute, 720 an hour.
+   Seventeen phones open for an hour each is about 12,000; the cap is roughly
+   140 phone-hours a day. That is enough, but it is a number to know rather
+   than discover, and past it every request fails until midnight UTC. The
+   poller does not tick while its tab is hidden, so a laptop left in the
+   background does not eat into it. The paid plan removes both limits for the
+   price of a beer.
 6. **The container path keeps working.** It is the fallback. Nothing may be
    added that only runs on Workers, and `output: 'standalone'` stays set.
 7. **Node 22** to build and deploy; Wrangler refuses Node 20. Local `next dev`
@@ -930,3 +944,29 @@ Built and run locally in `workerd` against the compose Postgres, then deployed:
   with a `result.undo` row in `audit_log` attributed to the right actor.
 - The custom domain serves the app against the managed database, and `/admin`
   emits join links on that hostname.
+
+### 16.6 Re-verified after the usability pass
+
+A later round of fixes changed result submission, the draft and the queue, and
+added one migration (`0007`, §5.1). Built and run locally in `workerd` against
+a migrated Postgres, driven through a phone-sized browser:
+
+- Worker bundle 1.70 MB gzipped.
+- Every page rendered with no console errors and no 5xx: `/`, `/queue`,
+  `/games`, a game, `/standings`, `/draft`, `/me`, `/admin`, `/admin/games`,
+  `/admin/audit`.
+- A magic link signed in. A result was reported from the queue's link to its
+  match, then undone, and the undo cascaded — the same interactive transaction
+  and `select … for update` as §16.5.
+- The pick order was changed and saved: `set constraints … deferred` inside a
+  transaction, which is transaction-scoped and so safe through the pooling
+  endpoint (rule 2).
+- A draft board opened before the start went live by itself, showed "Your
+  pick" to the captain on the clock, and took a two-tap pick.
+
+Not verified here, because it needs the real account: the deploy itself, the
+custom domain, and CPU time per request on the plan in use (rule 5). The
+dashboard does fewer queries per poll than it did; game pages and the
+standings now poll as well (§7.3), which is more requests while people are on
+them.
+
