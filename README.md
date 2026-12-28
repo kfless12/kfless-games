@@ -603,6 +603,23 @@ column so it cannot be edited away and clears itself if the pick is undone.
 
 There is no clock, no auto-pick, and no draft-order randomizer (SPEC.md §12).
 
+**Setting the pick order.** SPEC.md §5.1 has the admin enter it, and it is
+decided offline. On the draft page, before the draft starts, the admin arranges
+the four teams with up/down buttons; each row shows the picks that position
+gets. It locks the moment the draft starts or a pick is made.
+
+It was only settable in `scripts/seed-data.ts`, and a re-seed to change it
+wipes every card and photo and re-issues every link.
+
+Re-ordering four teams over the positions 1–4 is a permutation, so every step
+of it repeats a position, and the check constraint leaves no spare value to
+park one on. The uniqueness of `draft_position` is therefore a `DEFERRABLE`
+constraint, checked once at commit — **migration `0007`**, which has to be
+applied to the live database (`npm run db:migrate` with the direct URL) before
+the editor will save. Until it is, saving says so rather than failing. Drizzle
+cannot express `DEFERRABLE`, so the clause is hand-written in the migration and
+a schema test checks it has not been regenerated away.
+
 Once the draft is complete the draft page is the rosters-and-order view: each
 team with its picks numbered, and the full pick history from #13 back to #1.
 The Mister Irrelevant label appears on the roster row, in the pick history, and
@@ -712,6 +729,10 @@ npm run cf:deploy
 Use the **direct** (non-pooling) URL for migrations, seeding and backups, and
 the **pooling** URL for the Worker secret. A deploy that adds no migration is
 just `npm run cf:deploy`.
+
+`npm run db:migrate` is safe to run every time — it applies only what the
+database has not had yet. Migration `0007` (the pick-order constraint) is the
+newest; run it before the next deploy.
 
 ### Getting in as admin once it is deployed
 

@@ -5,6 +5,7 @@ import { isAdmin, requireIdentity } from '@/lib/auth';
 import { loadDraftState } from '@/lib/draft-state';
 
 import { AdminControls } from './admin-controls';
+import { DraftOrderForm } from './order-form';
 import { PlayerPool } from './player-pool';
 import { EmptyState, PageHeader, SectionHeading, TeamMark } from '@/app/ui';
 
@@ -154,6 +155,23 @@ export default async function DraftPage() {
           paused={draft.paused}
           picksMade={draft.picksMade}
           totalPicks={draft.totalPicks}
+        />
+      )}
+
+      {/*
+        SPEC.md §5.1: the admin enters the pick order. Offered only while it
+        can still change — before the draft starts, with nothing picked — and
+        the action checks the same thing (lib/draft.ts).
+      */}
+      {admin && draft.status === 'NOT_STARTED' && draft.picksMade === 0 && (
+        <DraftOrderForm
+          totalPicks={draft.totalPicks}
+          teams={draft.teams.map((team) => ({
+            id: team.id,
+            name: team.name,
+            colorHex: team.colorHex,
+            captainName: team.captainName,
+          }))}
         />
       )}
 

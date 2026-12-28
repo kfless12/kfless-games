@@ -104,6 +104,73 @@ export function totalPicksFor(playerCount: number, captainCount: number): number
 }
 
 // ---------------------------------------------------------------------------
+// The pick order — SPEC.md §5.1
+//
+// "Admin manually enters the pick order (1–4) for the four captains. Do not
+// build a randomizer." So: the admin arranges the teams by hand, and these two
+// functions decide whether that arrangement can be saved. Nothing here chooses
+// an order.
+// ---------------------------------------------------------------------------
+
+export type DraftOrderVerdict = { allowed: true } | { allowed: false; reason: string };
+
+/**
+ * Whether the pick order may be changed right now.
+ *
+ * Only before the draft starts and with no picks on the board. Snake order is
+ * computed from draft_position on every read, so changing it mid-draft would
+ * re-deal every pick already made to a different team's turn.
+ */
+export function authorizeDraftOrderChange(input: {
+  isAdmin: boolean;
+  status: 'NOT_STARTED' | 'LIVE' | 'COMPLETE';
+  picksMade: number;
+}): DraftOrderVerdict {
+  if (!input.isAdmin) return { allowed: false, reason: 'Admin only.' };
+
+  if (input.picksMade > 0) {
+    return {
+      allowed: false,
+      reason: 'There are picks on the board. Undo them before changing the pick order.',
+    };
+  }
+  if (input.status !== 'NOT_STARTED') {
+    return {
+      allowed: false,
+      reason: 'The pick order is fixed once the draft has started. Put it back to not started first.',
+    };
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Whether a submitted order is one: every team, exactly once.
+ *
+ * `submitted` is team ids from first pick to last. A short list, a repeat or an
+ * unknown id would each leave two teams on one position or one team on none.
+ */
+export function validateDraftOrder(teamIds: string[], submitted: string[]): DraftOrderVerdict {
+  if (new Set(submitted).size !== submitted.length) {
+    return { allowed: false, reason: 'That order lists the same team twice.' };
+  }
+
+  const known = new Set(teamIds);
+  if (submitted.some((teamId) => !known.has(teamId))) {
+    return { allowed: false, reason: 'That order names a team that does not exist.' };
+  }
+
+  if (submitted.length !== teamIds.length) {
+    return {
+      allowed: false,
+      reason: `The order has to place all ${teamIds.length} teams.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+// ---------------------------------------------------------------------------
 // Pick authorization
 //
 // SPEC.md §5.2: "reject any pick where the submitting person is not the current

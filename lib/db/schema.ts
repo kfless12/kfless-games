@@ -11,6 +11,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -204,7 +205,18 @@ export const teams = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('teams_draft_position_key').on(table.draftPosition),
+    /*
+     * A constraint, not a unique index, because it has to be DEFERRABLE and an
+     * index cannot be. SPEC.md §5.1 has the admin enter the pick order, and
+     * re-ordering four teams over the values 1-4 is a permutation: every
+     * intermediate step repeats a position, the check below leaves no spare
+     * value to park one on, and a plain unique index objects row by row.
+     * Deferred, it is checked once at commit (app/draft/actions.ts).
+     *
+     * Drizzle has no syntax for DEFERRABLE, so migration 0007 adds it by hand
+     * and lib/db/schema.test.ts checks it is still there.
+     */
+    unique('teams_draft_position_key').on(table.draftPosition),
     uniqueIndex('teams_captain_id_key').on(table.captainId),
     check(
       'teams_draft_position_range',

@@ -253,6 +253,57 @@ describe('teams constraints', () => {
     );
   });
 
+  /*
+   * SPEC.md §5.1: the admin enters the pick order. Re-ordering is a
+   * permutation over 1-4, which only goes through if the uniqueness check can
+   * wait for the end of the transaction. Migration 0007 made the constraint
+   * DEFERRABLE by hand — Drizzle cannot express it, so a regenerated migration
+   * would silently turn it back into an index and the order editor would start
+   * failing on its first swap.
+   */
+  it('keeps draft_position unique through a DEFERRABLE constraint', async () => {
+    const result = await attempt(`
+      select condeferrable, condeferred from pg_constraint
+      where conname = 'teams_draft_position_key'
+    `);
+    assert.ok(result.ok);
+    assert.deepEqual(
+      result.rows,
+      [{ condeferrable: true, condeferred: false }],
+      'deferrable so the order can be changed; initially immediate so nothing else changes',
+    );
+  });
+
+  it('lets two teams trade places inside one deferred transaction', async () => {
+    const result = await attempt(
+      `set constraints teams_draft_position_key deferred`,
+      `update teams set draft_position = 4 where draft_position = 1`,
+      `select count(*)::int as holders from teams where draft_position = 4`,
+      `update teams set draft_position = 1
+       where id = (select id from teams where draft_position = 4 order by updated_at, id limit 1)`,
+      // Forces the check now rather than at the rollback, which would skip it.
+      `set constraints teams_draft_position_key immediate`,
+      `select count(distinct draft_position)::int as distinct_positions from teams`,
+    );
+    assert.ok(result.ok, !result.ok ? result.error : '');
+    assert.deepEqual(result.all[2], [{ holders: 2 }], 'two teams share a position mid-change');
+    assert.deepEqual(result.all[5], [{ distinct_positions: 4 }], 'and none do by the end');
+  });
+
+  it('still refuses a duplicate position when the transaction ends on one', async () => {
+    await expectRejected(
+      [
+        `set constraints teams_draft_position_key deferred`,
+        `update teams set draft_position = 2 where draft_position = 1`,
+        `set constraints teams_draft_position_key immediate`,
+      ],
+      // The violation itself, not merely the name: against the old index the
+      // first statement fails with "constraint ... does not exist", which
+      // mentions the name too and would pass for the wrong reason.
+      'duplicate key value violates unique constraint "teams_draft_position_key"',
+    );
+  });
+
   it('requires a #rrggbb colour', async () => {
     for (const bad of ['red', '#fff', 'b91c1c']) {
       await expectRejected(

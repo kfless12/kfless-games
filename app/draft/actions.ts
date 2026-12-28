@@ -1,13 +1,19 @@
 'use server';
 
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { recordAudit } from '@/lib/audit';
 import { identify, isAdmin } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { eventState, players, teams } from '@/lib/db/schema';
-import { authorizePick, currentSlot, totalPicksFor } from '@/lib/draft';
+import {
+  authorizeDraftOrderChange,
+  authorizePick,
+  currentSlot,
+  totalPicksFor,
+  validateDraftOrder,
+} from '@/lib/draft';
 import { isUuid } from '@/lib/uuid';
 
 import type { DraftActionState } from './state';
@@ -335,6 +341,130 @@ export async function setDraftPaused(
 
   revalidateDraft();
   return { error: null, notice: paused ? 'Draft paused.' : 'Draft resumed.' };
+}
+
+// ---------------------------------------------------------------------------
+// The pick order — SPEC.md §5.1
+// ---------------------------------------------------------------------------
+
+/**
+ * "Admin manually enters the pick order (1–4) for the four captains."
+ *
+ * The form sends the team ids from first pick to last, as the admin arranged
+ * them. Nothing here chooses an order — SPEC.md §12 rejects a randomizer, and
+ * the order is decided offline.
+ *
+ * It was only settable in scripts/seed-data.ts, which meant re-seeding to
+ * change it — and a re-seed wipes every card and photo and re-issues every
+ * link. The order is usually settled after people have filled those in.
+ */
+export async function setDraftOrder(
+  _previous: DraftActionState,
+  formData: FormData,
+): Promise<DraftActionState> {
+  const identity = await identify();
+
+  const submitted = formData.getAll('teamId').map((value) => String(value));
+  if (submitted.some((teamId) => !isUuid(teamId))) return fail('That order is not readable.');
+
+  const db = getDb();
+
+  let outcome;
+  try {
+    outcome = await db.transaction(async (tx) => {
+      const state = await lockDraft(tx);
+      const shape = await rosterShape(tx);
+
+      const allowed = authorizeDraftOrderChange({
+        isAdmin: isAdmin(identity),
+        status: (state?.draftStatus ?? 'NOT_STARTED') as 'NOT_STARTED' | 'LIVE' | 'COMPLETE',
+        picksMade: shape.picksMade,
+      });
+      if (!allowed.allowed) return fail(allowed.reason);
+
+      const current = await tx
+        .select({ id: teams.id, name: teams.name })
+        .from(teams)
+        .orderBy(asc(teams.draftPosition));
+
+      const valid = validateDraftOrder(
+        current.map((team) => team.id),
+        submitted,
+      );
+      if (!valid.allowed) return fail(valid.reason);
+
+      const nameOf = new Map(current.map((team) => [team.id, team.name]));
+      const before = current.map((team) => team.name);
+      const after = submitted.map((teamId) => nameOf.get(teamId) ?? teamId);
+
+      if (current.every((team, index) => team.id === submitted[index])) {
+        return { ok: true as const, changed: false, before, after };
+      }
+
+      /*
+       * Every check is above this line; nothing below may refuse.
+       *
+       * Re-ordering is a permutation over the same positions, so each update
+       * leaves two teams on one position until the next one lands. The unique
+       * constraint is DEFERRABLE for exactly this (migration 0007) and is
+       * checked once, at commit. SET CONSTRAINTS is scoped to the transaction,
+       * so it is safe through a transaction-mode pooler (SPEC.md §16.3).
+       */
+      await tx.execute(sql`set constraints teams_draft_position_key deferred`);
+      for (const [index, teamId] of submitted.entries()) {
+        await tx
+          .update(teams)
+          .set({ draftPosition: index + 1, updatedAt: new Date() })
+          .where(eq(teams.id, teamId));
+      }
+
+      return { ok: true as const, changed: true, before, after };
+    });
+  } catch (error) {
+    // The database has not had migration 0007 yet: the constraint is still a
+    // plain unique index, which cannot be deferred. Say so, rather than a 500.
+    if (isMissingDeferrableConstraint(error)) {
+      return fail(
+        'The database needs migrating before the pick order can be changed here. Run npm run db:migrate, then try again.',
+      );
+    }
+    throw error;
+  }
+
+  if ('error' in outcome) return outcome;
+
+  if (outcome.changed) {
+    await recordAudit({
+      actor: identity,
+      action: 'draft.set_order',
+      targetType: 'event',
+      before: { order: outcome.before },
+      after: { order: outcome.after },
+    });
+  }
+
+  revalidateDraft();
+  return {
+    error: null,
+    notice: outcome.changed
+      ? `Pick order saved: ${outcome.after.join(', then ')}.`
+      : 'That is already the pick order.',
+  };
+}
+
+/** Postgres refusing to defer teams_draft_position_key, anywhere in the cause chain. */
+function isMissingDeferrableConstraint(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; current instanceof Error && depth < 5; depth += 1) {
+    if (
+      current.message.includes('teams_draft_position_key') &&
+      /does not exist|not deferrable/.test(current.message)
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------

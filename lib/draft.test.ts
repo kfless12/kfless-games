@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  authorizeDraftOrderChange,
   authorizePick,
   currentSlot,
   draftOrder,
@@ -9,6 +10,7 @@ import {
   slotForPick,
   totalPicksFor,
   upcomingSlots,
+  validateDraftOrder,
 } from './draft';
 
 const TEAMS = 4;
@@ -332,5 +334,80 @@ describe('authorizePick — SPEC.md §5.2 server-side enforcement', () => {
       });
       assert.ok(!verdict.allowed && verdict.reason.includes('Team Three'));
     });
+  });
+});
+
+/*
+ * SPEC.md §5.1: the admin enters the pick order by hand. Snake order is derived
+ * from draft_position on every read, so these two decide whether a hand-entered
+ * order may be written at all.
+ */
+describe('authorizeDraftOrderChange — SPEC.md §5.1', () => {
+  const open = { isAdmin: true, status: 'NOT_STARTED' as const, picksMade: 0 };
+
+  it('lets the admin set the order before the draft starts', () => {
+    assert.deepEqual(authorizeDraftOrderChange(open), { allowed: true });
+  });
+
+  it('refuses anyone who is not the admin', () => {
+    const verdict = authorizeDraftOrderChange({ ...open, isAdmin: false });
+    assert.equal(verdict.allowed, false);
+    assert.ok(!verdict.allowed && /admin/i.test(verdict.reason));
+  });
+
+  // Changing position mid-draft would re-deal every pick already made to a
+  // different team's turn.
+  it('refuses once the draft is live or complete', () => {
+    for (const status of ['LIVE', 'COMPLETE'] as const) {
+      const verdict = authorizeDraftOrderChange({ ...open, status });
+      assert.equal(verdict.allowed, false, status);
+      assert.ok(!verdict.allowed && /started/i.test(verdict.reason), status);
+    }
+  });
+
+  it('refuses while any pick is on the board, whatever the status says', () => {
+    const verdict = authorizeDraftOrderChange({ ...open, picksMade: 1 });
+    assert.equal(verdict.allowed, false);
+    assert.ok(!verdict.allowed && /picks on the board/i.test(verdict.reason));
+  });
+
+  it('names the picks first when both are wrong, since they have to go first', () => {
+    const verdict = authorizeDraftOrderChange({ ...open, status: 'LIVE', picksMade: 3 });
+    assert.ok(!verdict.allowed && /undo/i.test(verdict.reason));
+  });
+});
+
+describe('validateDraftOrder', () => {
+  const teams = ['t1', 't2', 't3', 't4'];
+
+  it('accepts any arrangement of every team', () => {
+    assert.deepEqual(validateDraftOrder(teams, ['t3', 't1', 't4', 't2']), { allowed: true });
+    assert.deepEqual(validateDraftOrder(teams, teams), { allowed: true });
+  });
+
+  it('refuses an order that leaves a team out', () => {
+    const verdict = validateDraftOrder(teams, ['t1', 't2', 't3']);
+    assert.equal(verdict.allowed, false);
+    assert.ok(!verdict.allowed && /all 4 teams/.test(verdict.reason));
+  });
+
+  it('refuses the same team twice', () => {
+    const verdict = validateDraftOrder(teams, ['t1', 't1', 't3', 't4']);
+    assert.equal(verdict.allowed, false);
+    assert.ok(!verdict.allowed && /twice/.test(verdict.reason));
+  });
+
+  it('refuses a team that does not exist', () => {
+    const verdict = validateDraftOrder(teams, ['t1', 't2', 't3', 'nope']);
+    assert.equal(verdict.allowed, false);
+    assert.ok(!verdict.allowed && /does not exist/.test(verdict.reason));
+  });
+
+  it('refuses an empty order', () => {
+    assert.equal(validateDraftOrder(teams, []).allowed, false);
+  });
+
+  it('refuses extra teams even when every real one is present', () => {
+    assert.equal(validateDraftOrder(teams, [...teams, 't5']).allowed, false);
   });
 });

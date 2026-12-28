@@ -273,6 +273,22 @@ is what makes the aggressive caching in §9.3 safe.
 
 Admin manually enters the pick order (1–4) for the four captains. **Do not build a randomizer.** The order is decided offline.
 
+It is entered on the draft page, where the admin arranges the four teams by
+hand; each row shows the picks that position gets, so who takes pick 13 and the
+fifth player is visible before saving. It can change only while the draft is
+`NOT_STARTED` with no picks on the board — snake order is derived from
+`draft_position` on every read, so moving it mid-draft would re-deal every pick
+already made to a different team's turn.
+
+Until this existed the order lived only in `scripts/seed-data.ts`, and changing
+it meant re-seeding, which wipes every card and photo and re-issues every link.
+The order is usually settled after people have filled those in.
+
+Re-ordering is a permutation over the same four values, so the uniqueness of
+`draft_position` is a **deferrable** constraint, checked once at commit
+(migration 0007). Drizzle has no syntax for that, so the clause is hand-written
+in the migration and `lib/db/schema.test.ts` checks it is still there.
+
 Admin sets draft status: `NOT_STARTED` → `LIVE` → `COMPLETE`.
 
 ### 5.2 Mechanics
