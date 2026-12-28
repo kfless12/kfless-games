@@ -6,8 +6,8 @@ import { entries, gameResults, games, matchParticipants, matches, teams } from '
 import { validateFfaPlacements } from '@/lib/engine/ffa';
 import {
   computeStandings,
-  generateRoundRobin,
   resolveRoundRobin,
+  type RoundRobinMatch,
   roundRobinScoreProblem,
   type RoundRobinResult,
 } from '@/lib/engine/round-robin';
@@ -37,6 +37,8 @@ export type SubmitOutcome = { ok: true; notice: string } | { ok: false; error: s
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** Anything that can run a read: the pooled client, or a transaction on it. */
+type Reader = Db | Tx;
 
 export type MatchAuthorization = {
   allowed: boolean;
@@ -116,6 +118,33 @@ async function lockGame(tx: Tx, gameId: string) {
   return game;
 }
 
+/**
+ * Locks a match's game and returns the match as it is with the lock held.
+ *
+ * The match has to be read twice. Once to find out which game to lock — and
+ * then again, because the first read may already be out of date: a second
+ * report of the same match waits on the lock while the first one finishes, and
+ * it used to carry on with the copy it had read beforehand, in which the match
+ * had no result. It skipped the undo, passed the "what were you looking at"
+ * check, and overwrote the first report without a refusal.
+ */
+async function lockMatch(tx: Tx, matchId: string) {
+  const [found] = await tx
+    .select({ gameId: matches.gameId })
+    .from(matches)
+    .where(eq(matches.id, matchId))
+    .limit(1);
+  if (!found) return { ok: false as const, error: 'That match no longer exists.' };
+
+  const game = await lockGame(tx, found.gameId);
+  if (!game) return { ok: false as const, error: 'That game no longer exists.' };
+
+  const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).limit(1);
+  if (!match) return { ok: false as const, error: 'That match no longer exists.' };
+
+  return { ok: true as const, match, game };
+}
+
 async function entryFactsInMatch(tx: Tx, matchId: string): Promise<MatchEntryFacts[]> {
   const rows = await tx
     .select({ teamId: entries.teamId, playerIds: entries.playerIds })
@@ -160,6 +189,8 @@ export type ReportOutcome =
       wasEdit: boolean;
       /** True when this exact result was already stored, so nothing was written. */
       unchanged?: boolean;
+      /** Later matches an edit cleared, because the entry that advanced changed. */
+      cleared?: number;
     }
   | {
       ok: false;
@@ -176,11 +207,9 @@ export async function reportMatchResult(
   const db = getDb();
 
   return db.transaction(async (tx) => {
-    const [match] = await tx.select().from(matches).where(eq(matches.id, input.matchId)).limit(1);
-    if (!match) return { ok: false as const, error: 'That match no longer exists.' };
-
-    const game = await lockGame(tx, match.gameId);
-    if (!game) return { ok: false as const, error: 'That game no longer exists.' };
+    const locked = await lockMatch(tx, input.matchId);
+    if (!locked.ok) return locked;
+    const { match, game } = locked;
 
     const involved = await entryFactsInMatch(tx, match.id);
     const authorization = authorizeSubmission({
@@ -279,29 +308,54 @@ export async function reportMatchResult(
       };
     }
 
-    // An edit has to take back whatever the old result sent onward before the
-    // new one is applied. SPEC.md §8. Nothing below this line may refuse.
-    if (wasEdit) {
-      await undoMatchResult(tx, match.id);
-    }
+    // Nothing below this line may refuse.
 
-    for (const participant of participants) {
-      if (!participant.entryId) continue;
+    /*
+     * An edit that changes who won has to take back whatever the old result
+     * sent onward before the new one is applied (SPEC.md §8), and that is
+     * recursive: the wrong entry went through, so what it then played is void.
+     *
+     * An edit that only changes the scores moves nobody. Putting it through
+     * the same undo wiped every later match in the bracket — a finished beer
+     * pong tournament, to add the cups somebody forgot to write down on a
+     * round-one match — so it writes the numbers and touches nothing else.
+     */
+    const winnerUnchanged = wasEdit && currentWinnerEntryId === winnerEntryId;
+    let cleared = 0;
+
+    if (winnerUnchanged) {
+      for (const participant of participants) {
+        if (!participant.entryId) continue;
+        await tx
+          .update(matchParticipants)
+          .set({ score: submittedScore(participant.entryId) })
+          .where(eq(matchParticipants.id, participant.id));
+      }
+    } else {
+      if (wasEdit) {
+        const undone = await undoMatchResult(tx, match.id);
+        // Everything cleared except this match itself, which is rewritten below.
+        cleared = undone.clearedMatchIds.length - 1;
+      }
+
+      for (const participant of participants) {
+        if (!participant.entryId) continue;
+        await tx
+          .update(matchParticipants)
+          .set({
+            score: submittedScore(participant.entryId),
+            isWinner: participant.entryId === winnerEntryId,
+          })
+          .where(eq(matchParticipants.id, participant.id));
+      }
+
       await tx
-        .update(matchParticipants)
-        .set({
-          score: submittedScore(participant.entryId),
-          isWinner: participant.entryId === winnerEntryId,
-        })
-        .where(eq(matchParticipants.id, participant.id));
+        .update(matches)
+        .set({ status: 'COMPLETE', completedAt: new Date() })
+        .where(eq(matches.id, match.id));
+
+      await propagateResult(tx, match.id);
     }
-
-    await tx
-      .update(matches)
-      .set({ status: 'COMPLETE', completedAt: new Date() })
-      .where(eq(matches.id, match.id));
-
-    await propagateResult(tx, match.id);
 
     // SPEC.md §8: editing a result after a game is COMPLETE means the admin has
     // to re-mark it complete, which recomputes game_results. Dropping them here
@@ -323,7 +377,14 @@ export async function reportMatchResult(
       ok: true as const,
       gameId: game.id,
       wasEdit,
-      notice: wasEdit ? 'Result changed.' : 'Result saved.',
+      cleared,
+      notice: !wasEdit
+        ? 'Result saved.'
+        : winnerUnchanged
+          ? 'Scores changed.'
+          : cleared > 0
+            ? `Result changed. ${cleared} later match${cleared === 1 ? ' was' : 'es were'} cleared and ${cleared === 1 ? 'needs' : 'need'} playing again.`
+            : 'Result changed.',
     };
   });
 }
@@ -361,14 +422,15 @@ export async function undoMatch(
   const db = getDb();
 
   return db.transaction(async (tx) => {
-    const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).limit(1);
-    if (!match) return { ok: false as const, error: 'That match no longer exists.' };
+    const locked = await lockMatch(tx, matchId);
+    if (!locked.ok) return locked;
+    const { match, game } = locked;
+
+    // Checked on the row read under the lock, so two undos sent together do
+    // not both go ahead.
     if (match.status !== 'COMPLETE') {
       return { ok: false as const, error: 'That match has no result to undo.' };
     }
-
-    const game = await lockGame(tx, match.gameId);
-    if (!game) return { ok: false as const, error: 'That game no longer exists.' };
 
     const involved = await entryFactsInMatch(tx, match.id);
     const authorization = authorizeSubmission({
@@ -542,11 +604,10 @@ export async function completeGame(
         };
       }
 
-      const generated = generateRoundRobin(gameEntries.map((entry) => entry.id));
-      const results = await roundRobinResults(tx, allMatches, generated);
+      const { pairings, results } = await loadRoundRobin(tx, allMatches);
       const outcome = resolveRoundRobin(
         gameEntries.map((entry) => entry.id),
-        generated,
+        pairings,
         results,
         coinFlipOrder,
       );
@@ -592,13 +653,30 @@ export async function completeGame(
   });
 }
 
-/** Reads round-robin scores back into the shape the pure resolver expects. */
-async function roundRobinResults(
-  tx: Tx,
+/**
+ * A round robin as it is stored: who played whom, and the results so far.
+ *
+ * Read off the match rows, never regenerated. This used to run the pairing
+ * generator over `select … from entries` and line the output up with the stored
+ * matches by (round, slot) — which is only right while the entries come back in
+ * the order they were generated in. That query had no ORDER BY, and any UPDATE
+ * to an entry row (saving a lineup is one) moves it. After that every
+ * regenerated pairing named two entries that had not played each other, so
+ * their scores read as nil-nil with no winner: a team that won all three of its
+ * matches was paid for one.
+ *
+ * The match rows already say who played whom. They are the fact; the generator
+ * was only ever how they got written.
+ */
+async function loadRoundRobin(
+  reader: Reader,
   allMatches: { id: string; round: number; slot: number; status: string }[],
-  generated: { key: string; round: number; slot: number; participants: [string, string] }[],
-): Promise<RoundRobinResult[]> {
-  const rows = await tx
+): Promise<{ pairings: RoundRobinMatch[]; results: RoundRobinResult[] }> {
+  const pairings: RoundRobinMatch[] = [];
+  const results: RoundRobinResult[] = [];
+  if (allMatches.length === 0) return { pairings, results };
+
+  const rows = await reader
     .select()
     .from(matchParticipants)
     .where(inArray(matchParticipants.matchId, allMatches.map((match) => match.id)));
@@ -608,61 +686,62 @@ async function roundRobinResults(
     byMatch.set(row.matchId, [...(byMatch.get(row.matchId) ?? []), row]);
   }
 
-  const results: RoundRobinResult[] = [];
+  const inOrder = [...allMatches].sort((a, b) => a.round - b.round || a.slot - b.slot);
 
-  for (const generatedMatch of generated) {
-    // Match up by (round, slot), which is how persist.ts wrote them.
-    const dbMatch = allMatches.find(
-      (match) => match.round === generatedMatch.round && match.slot === generatedMatch.slot,
-    );
-    if (!dbMatch || dbMatch.status !== 'COMPLETE') continue;
+  for (const match of inOrder) {
+    const [first, second] = (byMatch.get(match.id) ?? []).sort((a, b) => a.slot - b.slot);
+    // Both sides of a round-robin match are known from the moment it is built.
+    // One without them is not a pairing and cannot count for anybody.
+    if (!first?.entryId || !second?.entryId) continue;
 
-    const participants = (byMatch.get(dbMatch.id) ?? []).sort((a, b) => a.slot - b.slot);
-    const scoreFor = (entryId: string) =>
-      participants.find((participant) => participant.entryId === entryId)?.score ?? 0;
-    const winnerId = participants.find((participant) => participant.isWinner)?.entryId ?? null;
+    const key = `RR-${match.round}-${match.slot}`;
+    pairings.push({
+      key,
+      round: match.round,
+      slot: match.slot,
+      participants: [first.entryId, second.entryId],
+    });
 
-    const [a, b] = generatedMatch.participants;
-    let scoreA = scoreFor(a);
-    let scoreB = scoreFor(b);
+    if (match.status !== 'COMPLETE') continue;
+
+    // The stored winner decides the win, not a comparison of the scores — the
+    // same fact the match card ticks and loadHeadToHead() counts, so the
+    // table, the card and the leaderboard cannot disagree about who won.
+    const winner = first.isWinner === true ? 0 : second.isWinner === true ? 1 : null;
+
+    let scoreA = first.score ?? 0;
+    let scoreB = second.score ?? 0;
 
     // With no scores entered, a win counts as 1-0, so the differential still
     // separates a team that won from one that lost.
-    if (scoreA === 0 && scoreB === 0 && winnerId) {
-      scoreA = winnerId === a ? 1 : 0;
-      scoreB = winnerId === b ? 1 : 0;
+    if (scoreA === 0 && scoreB === 0 && winner !== null) {
+      scoreA = winner === 0 ? 1 : 0;
+      scoreB = winner === 1 ? 1 : 0;
     }
 
-    results.push({
-      matchKey: generatedMatch.key,
-      scores: [scoreA, scoreB],
-      // The stored winner decides the win, not a comparison of the scores — the
-      // same fact the match card ticks and loadHeadToHead() counts, so the
-      // table, the card and the leaderboard cannot disagree about who won.
-      winner: winnerId === a ? 0 : winnerId === b ? 1 : null,
-    });
+    results.push({ matchKey: key, scores: [scoreA, scoreB], winner });
   }
 
-  return results;
+  return { pairings, results };
 }
 
 /** Standings for a round-robin game, for display. SPEC.md §6.3. */
-export async function roundRobinStandings(gameId: string) {
-  const db = getDb();
-  const gameEntries = await db
-    .select({ id: entries.id, teamId: entries.teamId, label: entries.label })
-    .from(entries)
-    .where(eq(entries.gameId, gameId));
+export async function roundRobinStandings(gameId: string, db: Db = getDb()) {
+  const [gameEntries, allMatches] = await Promise.all([
+    db
+      .select({ id: entries.id, teamId: entries.teamId, label: entries.label })
+      .from(entries)
+      .where(eq(entries.gameId, gameId)),
+    db.select().from(matches).where(eq(matches.gameId, gameId)),
+  ]);
 
-  const allMatches = await db.select().from(matches).where(eq(matches.gameId, gameId));
-  const generated = generateRoundRobin(gameEntries.map((entry) => entry.id));
-
-  const results = await db.transaction(async (tx) => roundRobinResults(tx, allMatches, generated));
+  const { pairings, results } = await loadRoundRobin(db, allMatches);
+  const entryIds = gameEntries.map((entry) => entry.id);
 
   return {
     entries: gameEntries,
-    standings: computeStandings(gameEntries.map((entry) => entry.id), generated, results),
-    outcome: resolveRoundRobin(gameEntries.map((entry) => entry.id), generated, results),
+    standings: computeStandings(entryIds, pairings, results),
+    outcome: resolveRoundRobin(entryIds, pairings, results),
   };
 }
 

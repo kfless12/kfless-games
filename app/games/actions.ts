@@ -91,7 +91,13 @@ export async function submitResult(
       action: outcome.wasEdit ? 'result.edit' : 'result.submit',
       targetType: 'match',
       targetId: matchId,
-      after: { winnerEntryId: winnerEntryId || null, scores: parseScores(formData) ?? null },
+      after: {
+        winnerEntryId: winnerEntryId || null,
+        scores: parseScores(formData) ?? null,
+        // Later matches a change of winner took with it, so the log can answer
+        // "where did those results go".
+        clearedMatches: outcome.cleared || undefined,
+      },
     });
   }
 

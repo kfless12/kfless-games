@@ -7,7 +7,7 @@ import { Pool } from 'pg';
 import type { Identity } from '@/lib/auth';
 
 import { scheduleGame } from './persist';
-import { completeGame, reportMatchResult, undoMatch } from './submit';
+import { completeGame, reportMatchResult, roundRobinStandings, undoMatch } from './submit';
 
 loadEnv({ path: ['.env.local', '.env'], quiet: true });
 
@@ -820,6 +820,199 @@ describe('a result that arrives twice', () => {
 });
 
 /*
+ * An edit takes back the old result before applying the new one, and taking it
+ * back is recursive (SPEC.md §8). That is right when the winner changes: the
+ * wrong entry went through, so everything it then played is void. It is wrong
+ * when only the cups change. Nobody moved, nothing downstream depended on the
+ * number, and "add the score we forgot to write down" on a round-one match
+ * wiped the rest of a finished bracket without a word.
+ */
+describe('correcting only the scores', () => {
+  it('leaves every later match alone in a bracket', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      await playAll(client, gameId);
+
+      const first = (
+        await client.query(
+          `select m.id, array_agg(mp.entry_id order by mp.slot) as ids,
+                  (array_agg(mp.entry_id) filter (where mp.is_winner))[1] as winner
+           from matches m join match_participants mp on mp.match_id = m.id
+           where m.game_id = $1 and m.bracket = 'WINNERS' and m.round = 1 and m.slot = 0
+           group by m.id`,
+          [gameId],
+        )
+      ).rows[0];
+      const winner = first.winner as string;
+      const loser = (first.ids as string[]).find((id) => id !== winner)!;
+
+      const slotsBefore = await filledSlots(client, gameId);
+      const statusesBefore = await statuses(client, gameId);
+      const completedBefore = [...statusesBefore.values()].filter((s) => s === 'COMPLETE').length;
+      assert.ok(completedBefore >= 14, 'the bracket is played out');
+
+      const edited = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: winner,
+        scores: { [winner]: 10, [loser]: 6 },
+        basedOnWinnerEntryId: winner,
+      });
+      assert.ok(edited.ok, !edited.ok ? edited.error : '');
+      assert.equal(edited.wasEdit, true);
+      assert.equal(edited.cleared, 0, 'nothing downstream was cleared');
+
+      assert.deepEqual(await statuses(client, gameId), statusesBefore, 'a later match was undone');
+      assert.deepEqual(await filledSlots(client, gameId), slotsBefore);
+
+      // And the edit itself did land.
+      const stored = await client.query(
+        'select entry_id, score, is_winner from match_participants where match_id = $1 order by is_winner desc',
+        [first.id],
+      );
+      assert.deepEqual(stored.rows, [
+        { entry_id: winner, score: 10, is_winner: true },
+        { entry_id: loser, score: 6, is_winner: false },
+      ]);
+    });
+  });
+
+  it('still cascades when the winner changes, and says how far', async () => {
+    await withGame('DOUBLE_ELIM', 2, async (client, gameId) => {
+      await playAll(client, gameId);
+
+      const first = (
+        await client.query(
+          `select m.id, array_agg(mp.entry_id order by mp.slot) as ids,
+                  (array_agg(mp.entry_id) filter (where mp.is_winner))[1] as winner
+           from matches m join match_participants mp on mp.match_id = m.id
+           where m.game_id = $1 and m.bracket = 'WINNERS' and m.round = 1 and m.slot = 0
+           group by m.id`,
+          [gameId],
+        )
+      ).rows[0];
+      const winner = first.winner as string;
+      const loser = (first.ids as string[]).find((id) => id !== winner)!;
+
+      const edited = await reportMatchResult(admin, {
+        matchId: first.id,
+        winnerEntryId: loser,
+        basedOnWinnerEntryId: winner,
+      });
+      assert.ok(edited.ok, !edited.ok ? edited.error : '');
+      assert.ok((edited.cleared ?? 0) > 0, 'later matches depended on the old winner');
+      assert.match(edited.notice, /later match/);
+
+      const stillComplete = await client.query(
+        `select count(*)::int as n from matches where game_id = $1 and status = 'COMPLETE'`,
+        [gameId],
+      );
+      assert.equal(stillComplete.rows[0].n, 14 - (edited.cleared ?? 0));
+    });
+  });
+
+  // SPEC.md §8: any edit to a scored game means it has to be marked complete
+  // again. In a round robin the scores are the differential, so the placings
+  // really can move.
+  it('still reopens a scored game, because the differential may have moved', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      await client.query('update games set points_per_win = 10 where id = $1', [gameId]);
+      const ready = await readyMatches(client, gameId);
+      for (const match of ready) {
+        const [a, b] = match.entry_ids as [string, string];
+        const outcome = await reportMatchResult(admin, {
+          matchId: match.id,
+          winnerEntryId: a,
+          scores: { [a]: 10, [b]: 5 },
+        });
+        assert.ok(outcome.ok, !outcome.ok ? outcome.error : '');
+      }
+      // Whoever ends level is settled by listing every entry in some order.
+      const everyone = (await client.query('select id from entries where game_id = $1', [gameId])).rows.map(
+        (row) => row.id as string,
+      );
+      const scored = await completeGame(admin, gameId, everyone);
+      assert.ok(scored.ok, !scored.ok ? scored.error : '');
+
+      const before = await client.query(
+        `select (select status::text from games where id = $1) as status,
+                (select count(*)::int from game_results where game_id = $1) as results`,
+        [gameId],
+      );
+      assert.deepEqual(before.rows[0], { status: 'COMPLETE', results: 4 });
+
+      const [a, b] = ready[0].entry_ids as [string, string];
+      const edited = await reportMatchResult(admin, {
+        matchId: ready[0].id,
+        winnerEntryId: a,
+        scores: { [a]: 10, [b]: 9 },
+        basedOnWinnerEntryId: a,
+      });
+      assert.ok(edited.ok, !edited.ok ? edited.error : '');
+
+      const after = await client.query(
+        `select (select status::text from games where id = $1) as status,
+                (select count(*)::int from game_results where game_id = $1) as results`,
+        [gameId],
+      );
+      assert.deepEqual(after.rows[0], { status: 'ACTIVE', results: 0 });
+    });
+  });
+});
+
+/*
+ * The checks above only mean anything if they look at the match as it is once
+ * the game is locked. They used to look at a copy read before the lock: two
+ * reports sent at the same moment both saw "no result yet", the second one
+ * waited for the first to finish, and then carried on with what it had read —
+ * overwriting it, with no refusal.
+ */
+describe('two reports sent at the same moment', () => {
+  it('lets exactly one through when they disagree', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      const ready = await readyMatches(client, gameId);
+      assert.equal(ready.length, 6);
+
+      // Six independent chances for the race, so a lucky interleaving on one
+      // of them cannot make this pass by accident.
+      for (const match of ready) {
+        const [a, b] = match.entry_ids as [string, string];
+        const [one, two] = await Promise.all([
+          reportMatchResult(admin, { matchId: match.id, winnerEntryId: a, basedOnWinnerEntryId: null }),
+          reportMatchResult(admin, { matchId: match.id, winnerEntryId: b, basedOnWinnerEntryId: null }),
+        ]);
+
+        const accepted = [one, two].filter((outcome) => outcome.ok);
+        const refused = [one, two].filter((outcome) => !outcome.ok);
+        assert.equal(accepted.length, 1, 'one report is accepted');
+        assert.equal(refused.length, 1, 'and the other is refused, not applied on top');
+        assert.equal(!refused[0].ok && refused[0].stale, true);
+
+        // What is stored is the accepted one, whole.
+        const stored = await client.query(
+          'select entry_id from match_participants where match_id = $1 and is_winner',
+          [match.id],
+        );
+        assert.equal(stored.rows.length, 1);
+        assert.equal(stored.rows[0].entry_id, one.ok ? a : b);
+      }
+    });
+  });
+
+  it('treats two identical reports as one', async () => {
+    await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+      const [match] = await readyMatches(client, gameId);
+      const [a] = match.entry_ids as [string, string];
+
+      const outcomes = await Promise.all([
+        reportMatchResult(admin, { matchId: match.id, winnerEntryId: a, basedOnWinnerEntryId: null }),
+        reportMatchResult(admin, { matchId: match.id, winnerEntryId: a, basedOnWinnerEntryId: null }),
+      ]);
+      for (const outcome of outcomes) assert.ok(outcome.ok, !outcome.ok ? outcome.error : '');
+      assert.equal(outcomes.filter((outcome) => outcome.ok && outcome.unchanged).length, 1);
+    });
+  });
+});
+
+/*
  * Two captains may report the same match (SPEC.md §8), and they will not always
  * agree. The second one in used to overwrite the first silently, as an "edit".
  * A submission now says what it believed the match's state to be, and is
@@ -1227,6 +1420,90 @@ describe('round robin scores by wins, not placement (SPEC.md §6.3)', () => {
         ],
         'the result that was there before the refused edit',
       );
+    });
+  });
+
+  /*
+   * The table used to be rebuilt by running the pairing generator over
+   * `select … from entries` — no ORDER BY — and matching the result to the
+   * stored matches by (round, slot). That only works while the entries come
+   * back in the order they were generated in, and Postgres makes no such
+   * promise: any UPDATE to an entry row stores the new version somewhere else.
+   * Saving a lineup is such an update. After one, every regenerated pairing
+   * named the wrong two entries, and the wins, the table and the points were
+   * all computed for matches nobody played.
+   */
+  describe('after the entry rows have been rewritten', () => {
+    /** Rewrites entry rows until an unordered read returns them in a new order. */
+    async function scrambleEntryOrder(client: import('pg').PoolClient, gameId: string) {
+      const read = async () =>
+        (await client.query('select id from entries where game_id = $1', [gameId])).rows.map(
+          (row) => row.id as string,
+        );
+
+      const before = await read();
+      for (const entryId of before) {
+        // What saving a lineup does: same data, new row version.
+        await client.query(`update entries set player_ids = '{}' where id = $1`, [entryId]);
+        if ((await read()).join() !== before.join()) return;
+      }
+      assert.fail('could not change the physical order of the entries — the test proves nothing');
+    }
+
+    it('still pays each team for the matches it actually won', async () => {
+      await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+        await client.query('update games set points_per_win = 50 where id = $1', [gameId]);
+        const rank = await playRoundRobin(client, gameId);
+        const teamsByStrength = [...rank.entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+
+        await scrambleEntryOrder(client, gameId);
+
+        const outcome = await completeGame(admin, gameId);
+        assert.ok(outcome.ok, !outcome.ok ? outcome.error : '');
+
+        const results = await client.query(
+          `select e.team_id, r.points_awarded
+           from game_results r join entries e on e.id = r.entry_id
+           where r.game_id = $1 order by r.placement`,
+          [gameId],
+        );
+        assert.deepEqual(
+          results.rows.map((row) => row.points_awarded),
+          [150, 100, 50, 0],
+          'three, two, one and no wins at 50 a win',
+        );
+        assert.deepEqual(
+          results.rows.map((row) => row.team_id),
+          teamsByStrength,
+          'in the order the teams actually finished',
+        );
+      });
+    });
+
+    it('still shows the right table on the game page', async () => {
+      await withGame('ROUND_ROBIN', 1, async (client, gameId) => {
+        const rank = await playRoundRobin(client, gameId);
+        await scrambleEntryOrder(client, gameId);
+
+        const { outcome } = await roundRobinStandings(gameId);
+        assert.deepEqual(
+          outcome.standings.map((row) => [row.wins, row.losses]),
+          [
+            [3, 0],
+            [2, 1],
+            [1, 2],
+            [0, 3],
+          ],
+        );
+
+        const teamOf = new Map(
+          (await client.query('select id, team_id from entries where game_id = $1', [gameId])).rows.map(
+            (row) => [row.id as string, row.team_id as string],
+          ),
+        );
+        const strongest = [...rank.entries()].sort((a, b) => a[1] - b[1])[0][0];
+        assert.equal(teamOf.get(outcome.standings[0].entryId), strongest);
+      });
     });
   });
 
