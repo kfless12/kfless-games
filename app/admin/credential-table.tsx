@@ -71,7 +71,7 @@ export function CredentialTable({ rows }: { rows: CredentialRow[] }) {
               <span className={row.profileComplete ? 'font-semibold' : 'text-muted'}>
                 {row.profileComplete ? 'Card complete' : 'Card unfinished'}
               </span>
-              <Link href={`/admin/players/${row.id}`} className="font-bold underline">
+              <Link href={`/admin/players/${row.id}`} className="btn btn-quiet">
                 Edit card
               </Link>
             </p>

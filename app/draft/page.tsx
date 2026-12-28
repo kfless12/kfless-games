@@ -177,44 +177,50 @@ export default async function DraftPage() {
         <ul className="flex flex-col gap-3">
           {draft.teams.map((team) => (
             <li key={team.id} className="card-quiet">
-              <div className="flex items-center gap-3">
+              {/* The whole header is the link, so the target is the row, not the word. */}
+              <Link href={`/teams/${team.id}`} className="flex min-h-11 items-center gap-3">
                 <TeamMark colorHex={team.colorHex} logoUrl={team.logoUrl} size={40} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-lg font-black leading-tight">
-                    <Link href={`/teams/${team.id}`} className="underline">
-                      {team.name}
-                    </Link>
-                  </p>
-                  <p className="text-sm text-muted">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-lg font-black leading-tight underline">
+                    {team.name}
+                  </span>
+                  <span className="block text-sm text-muted">
                     Pick {team.draftPosition} &middot; {team.roster.length} player
                     {team.roster.length === 1 ? '' : 's'}
                     {team.picksRemaining > 0 && ` · ${team.picksRemaining} to come`}
-                  </p>
-                </div>
-              </div>
-              <ol className="mt-2 flex flex-col gap-0.5">
+                  </span>
+                </span>
+              </Link>
+              <ol className="mt-1 flex flex-col">
                 {team.roster.map((player) => (
-                  <li key={player.id} className="flex justify-between gap-3 text-base">
-                    <span>
-                      {/*
-                        Through to the full card. SPEC.md §5.3 puts scouting
-                        ratings on the pool cards, but the pool empties at the
-                        last pick and the profiles were then unreachable for the
-                        rest of the weekend.
-                      */}
-                      <Link href={`/players/${player.id}`} className="underline">
-                        {player.fullName}
-                      </Link>
-                      {player.isCaptain && (
-                        <span className="chip chip-quiet ml-2">Captain</span>
+                  <li key={player.id} className="border-t border-rule">
+                    {/*
+                      Through to the full card. SPEC.md §5.3 puts scouting
+                      ratings on the pool cards, but the pool empties at the
+                      last pick and the profiles were then unreachable for the
+                      rest of the weekend.
+
+                      A full-width row at 44px (SPEC.md §11). These were bare
+                      words 20px tall, stacked two pixels apart — seventeen of
+                      them — so a tap landed on the neighbour as often as not.
+                    */}
+                    <Link
+                      href={`/players/${player.id}`}
+                      className="flex min-h-11 items-center justify-between gap-3 text-base"
+                    >
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="underline">{player.fullName}</span>
+                        {player.isCaptain && <span className="chip chip-quiet">Captain</span>}
+                        {player.isMisterIrrelevant && (
+                          <span className="chip chip-amber">Mister Irrelevant</span>
+                        )}
+                      </span>
+                      {player.draftPickNumber && (
+                        <span className="shrink-0 tabular-nums text-muted">
+                          #{player.draftPickNumber}
+                        </span>
                       )}
-                      {player.isMisterIrrelevant && (
-                        <span className="chip chip-amber ml-2">Mister Irrelevant</span>
-                      )}
-                    </span>
-                    {player.draftPickNumber && (
-                      <span className="tabular-nums text-muted">#{player.draftPickNumber}</span>
-                    )}
+                    </Link>
                   </li>
                 ))}
               </ol>
@@ -226,29 +232,29 @@ export default async function DraftPage() {
       {draft.history.length > 0 && (
         <section className="flex flex-col gap-2">
           <SectionHeading title="Pick history" />
-          <ol className="flex flex-col gap-1">
+          <ol className="flex flex-col">
             {draft.history.map((entry) => (
-              <li
-                key={entry.pickNumber}
-                className="flex items-baseline justify-between gap-3 border-b border-rule pb-1 text-base"
-              >
-                <span>
-                  <span className="mr-2 font-black tabular-nums">#{entry.pickNumber}</span>
-                  <Link href={`/players/${entry.player.id}`} className="underline">
-                    {entry.player.fullName}
-                  </Link>
-                  {entry.player.isMisterIrrelevant && (
-                    <span className="chip chip-amber ml-2">Mister Irrelevant</span>
-                  )}
-                </span>
-                <span className="shrink-0 text-muted">
-                  <span
-                    aria-hidden
-                    className="swatch mr-1.5 align-middle"
-                    style={{ backgroundColor: entry.teamColor }}
-                  />
-                  {entry.teamName}
-                </span>
+              <li key={entry.pickNumber} className="border-b border-rule">
+                <Link
+                  href={`/players/${entry.player.id}`}
+                  className="flex min-h-11 items-center justify-between gap-3 py-1 text-base"
+                >
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-black tabular-nums">#{entry.pickNumber}</span>
+                    <span className="underline">{entry.player.fullName}</span>
+                    {entry.player.isMisterIrrelevant && (
+                      <span className="chip chip-amber">Mister Irrelevant</span>
+                    )}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-muted">
+                    <span
+                      aria-hidden
+                      className="swatch"
+                      style={{ backgroundColor: entry.teamColor }}
+                    />
+                    {entry.teamName}
+                  </span>
+                </Link>
               </li>
             ))}
           </ol>

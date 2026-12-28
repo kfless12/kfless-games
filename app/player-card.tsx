@@ -109,7 +109,10 @@ export function PlayerCard({
 
         {team &&
           (showTeamLink ? (
-            <Link href={`/teams/${team.id}`} className="flex items-center gap-2 font-bold underline">
+            <Link
+              href={`/teams/${team.id}`}
+              className="flex min-h-11 items-center gap-2 font-bold underline"
+            >
               <TeamMark colorHex={team.colorHex} logoUrl={team.logoUrl} size={28} />
               {team.name}
             </Link>
