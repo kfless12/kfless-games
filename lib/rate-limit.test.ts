@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  attemptAddress,
   backoffSecondsFor,
   evaluateRateLimit,
   FREE_ATTEMPTS,
@@ -79,5 +80,92 @@ describe('evaluateRateLimit', () => {
   it('allows when there are no failures on record', () => {
     assert.deepEqual(evaluateRateLimit(0, null, NOW), { allowed: true });
     assert.deepEqual(evaluateRateLimit(99, null, NOW), { allowed: true });
+  });
+});
+
+describe('attemptAddress', () => {
+  const from = (headers: Record<string, string>) =>
+    attemptAddress((name) => headers[name] ?? null);
+
+  /*
+   * The bug this was written for. Cloudflare APPENDS the address it saw to
+   * whatever X-Forwarded-For the client sent, so the first entry is the
+   * client's own claim. Counting failures against it let anyone reset their
+   * count by sending a new made-up address with every guess — which is the
+   * whole defence of a 6-digit code (SPEC.md §3.4) gone.
+   */
+  it('counts a visitor by the address Cloudflare saw, whatever X-Forwarded-For claims', () => {
+    const honest = from({ 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '198.51.100.7' });
+    const firstLie = from({
+      'cf-connecting-ip': '198.51.100.7',
+      'x-forwarded-for': '203.0.113.1, 198.51.100.7',
+    });
+    const secondLie = from({
+      'cf-connecting-ip': '198.51.100.7',
+      'x-forwarded-for': '203.0.113.2, 198.51.100.7',
+    });
+
+    assert.equal(honest, '198.51.100.7');
+    assert.equal(firstLie, honest, 'a made-up first hop must not change who is counted');
+    assert.equal(secondLie, honest);
+  });
+
+  it('tells two real visitors apart', () => {
+    assert.notEqual(
+      from({ 'cf-connecting-ip': '198.51.100.7' }),
+      from({ 'cf-connecting-ip': '198.51.100.8' }),
+    );
+  });
+
+  // The container path: no Cloudflare in front, so no CF-Connecting-IP.
+  it('falls back to the forwarded address when Cloudflare is not in front', () => {
+    assert.equal(from({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }), '203.0.113.9');
+    assert.equal(from({ 'x-real-ip': '203.0.113.9' }), '203.0.113.9');
+  });
+
+  it('is "unknown" with nothing to go on, and never an empty string', () => {
+    assert.equal(from({}), 'unknown');
+    assert.equal(from({ 'cf-connecting-ip': '   ', 'x-forwarded-for': ' , ' }), 'unknown');
+    assert.equal(from({ 'cf-connecting-ip': '', 'x-forwarded-for': '203.0.113.9' }), '203.0.113.9');
+  });
+
+  /*
+   * One IPv6 connection is handed a whole /64 — 18 quintillion addresses the
+   * visitor may choose between at will. Counted one by one, each is a fresh
+   * five free guesses.
+   */
+  it('counts every address in one IPv6 /64 as the same visitor', () => {
+    const one = from({ 'cf-connecting-ip': '2001:db8:abcd:12:1111:2222:3333:4444' });
+    const another = from({ 'cf-connecting-ip': '2001:db8:abcd:12::1' });
+    const shouted = from({ 'cf-connecting-ip': '2001:0DB8:ABCD:0012:FFFF:FFFF:FFFF:FFFF' });
+
+    assert.equal(one, '2001:db8:abcd:12::/64');
+    assert.equal(another, one);
+    assert.equal(shouted, one);
+  });
+
+  it('keeps different IPv6 networks apart', () => {
+    assert.notEqual(
+      from({ 'cf-connecting-ip': '2001:db8:abcd:12::1' }),
+      from({ 'cf-connecting-ip': '2001:db8:abcd:13::1' }),
+    );
+  });
+
+  it('expands :: wherever it falls', () => {
+    assert.equal(from({ 'cf-connecting-ip': '2001:db8::' }), '2001:db8:0:0::/64');
+    assert.equal(from({ 'cf-connecting-ip': '::1' }), '0:0:0:0::/64');
+    assert.equal(from({ 'cf-connecting-ip': '2001:db8:1::2:3' }), '2001:db8:1:0::/64');
+  });
+
+  it('treats an IPv4 address written the IPv6 way as that IPv4 address', () => {
+    assert.equal(from({ 'cf-connecting-ip': '::ffff:203.0.113.7' }), '203.0.113.7');
+    assert.equal(from({ 'cf-connecting-ip': '::FFFF:203.0.113.7' }), '203.0.113.7');
+  });
+
+  it('leaves alone what it cannot read as an address', () => {
+    assert.equal(from({ 'cf-connecting-ip': 'unknown' }), 'unknown');
+    assert.equal(from({ 'cf-connecting-ip': '1:2:3' }), '1:2:3');
+    assert.equal(from({ 'cf-connecting-ip': '2001:db8:zzzz:12::1' }), '2001:db8:zzzz:12::1');
+    assert.equal(from({ 'cf-connecting-ip': '1::2::3' }), '1::2::3');
   });
 });

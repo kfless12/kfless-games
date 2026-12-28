@@ -11,6 +11,7 @@ import { requireEnv } from '@/lib/env';
 import {
   ATTEMPT_RETENTION_HOURS,
   ATTEMPT_WINDOW_MINUTES,
+  attemptAddress,
   evaluateRateLimit,
   type RateLimitVerdict,
 } from '@/lib/rate-limit';
@@ -223,14 +224,13 @@ async function recordAttempt(ip: string, succeeded: boolean) {
 }
 
 /**
- * Client IP as reported by the proxy. Spoofable, which is fine: SPEC.md §3.2
- * states the threat model is "a friend being annoying, not an attacker".
+ * Who a credential attempt is counted against. Which header to believe is
+ * decided in lib/rate-limit.ts, where it is tested: on Cloudflare the visitor
+ * cannot choose the answer, which is what makes the limit a limit.
  */
 export async function clientIp(): Promise<string> {
   const store = await headers();
-  const forwarded = store.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return store.get('x-real-ip') ?? 'unknown';
+  return attemptAddress((name) => store.get(name));
 }
 
 // ---------------------------------------------------------------------------

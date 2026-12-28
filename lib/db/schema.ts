@@ -546,8 +546,8 @@ export const authAttempts = pgTable(
   'auth_attempts',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    // Client IP as reported by the proxy. Spoofable; adequate for this threat
-    // model, which SPEC.md §3.2 states is "a friend being annoying".
+    // Who the attempt is counted against — lib/rate-limit.ts attemptAddress().
+    // An IPv4 address, an IPv6 /64, or "unknown"; text, not inet, for that.
     ip: text('ip').notNull(),
     succeeded: boolean('succeeded').notNull(),
     attemptedAt: timestamp('attempted_at', { withTimezone: true }).notNull().defaultNow(),

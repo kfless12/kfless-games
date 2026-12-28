@@ -379,7 +379,11 @@ Per-person magic links with a 6-digit day-of fallback (SPEC.md §3.2).
   `PLAYER`. **No cookie means you see `/join` and nothing else** (SPEC.md §3.4).
 - `ADMIN_CREDENTIAL` is break-glass only: it elevates an **already identified**
   person, so admin actions always have a real actor in `audit_log`.
-- Credential submission is rate limited per IP in Postgres, not in memory.
+- Credential submission is rate limited per IP in Postgres, not in memory. The
+  IP is the one Cloudflare saw (`CF-Connecting-IP`), not the `X-Forwarded-For`
+  a request can write for itself, and an IPv6 address counts as its /64.
+  Otherwise every guess at a 6-digit code could arrive from a "new" address and
+  the limit never bit — `attemptAddress()` in `lib/rate-limit.ts`.
 
 ### Nothing is readable without a credential
 

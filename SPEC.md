@@ -85,6 +85,15 @@ Given that all 17 emails are already in hand, this is the better option and the 
 ### 3.4 Required regardless of strategy
 
 - Rate limit credential submission: 5 attempts per IP, then exponential backoff. This matters more than credential length.
+
+  "Per IP" means the address the host itself saw, never one the request
+  claims. On Cloudflare (§16) that is `CF-Connecting-IP`, which a visitor
+  cannot set. The first entry of `X-Forwarded-For` they can: Cloudflare appends
+  the real address to whatever the request already carried, and counting
+  failures against that first entry let anyone start a fresh count with every
+  guess — no limit at all on a 6-digit code. An IPv6 address is counted as its
+  /64, because one connection is handed a whole /64 to choose addresses from.
+  `attemptAddress()` in `lib/rate-limit.ts` decides, and is tested.
 - Never place a token, PIN, or code in a URL query string — only in a path segment (magic link) or a POST body. Query strings end up in logs, browser history, and screenshots.
 - Roles: `ADMIN`, `CAPTAIN`, `PLAYER`. **Anyone with no cookie sees the join screen and nothing else.**
 
