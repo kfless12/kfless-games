@@ -2,6 +2,8 @@
 
 import { useActionState } from 'react';
 
+import { keepValuesOnSubmit } from '@/app/keep-form';
+
 import { saveLineup } from './actions';
 import { emptyLineupState, type LineupState } from './state';
 
@@ -42,7 +44,7 @@ export function EntryForm({
         <span className="chip chip-quiet">{entry.shortLabel}</span>
       </div>
 
-      <form action={formAction} className="flex flex-col gap-2">
+      <form onSubmit={keepValuesOnSubmit(formAction)} className="flex flex-col gap-2">
         <input type="hidden" name="entryId" value={entry.id} />
 
         <fieldset className="flex flex-col gap-1">

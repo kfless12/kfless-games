@@ -10,6 +10,8 @@ import {
   scoresByWins,
 } from '@/lib/games';
 
+import { keepValuesOnSubmit } from '@/app/keep-form';
+
 import { createGame, updateGame } from './actions';
 import { emptyGameState, type GameActionState } from './state';
 
@@ -75,7 +77,18 @@ export function GameForm({
   const isBracket = format === 'DOUBLE_ELIM' || format === 'SINGLE_ELIM';
 
   return (
-    <form action={formAction} className="card flex flex-col gap-4">
+    <form
+      /*
+        Submitted by hand so a refused save keeps what was typed — a typo in
+        the points used to clear the whole form (app/keep-form.ts). The key is
+        the other half: after a game has actually been added, the "new game"
+        form remounts blank, ready for the next one. An edit form keeps its
+        values either way, since they are what was just saved.
+      */
+      key={mode === 'create' ? (state.savedAt ?? 0) : 'edit'}
+      onSubmit={keepValuesOnSubmit(formAction)}
+      className="card flex flex-col gap-4"
+    >
       {values.id && <input type="hidden" name="gameId" value={values.id} />}
 
       <h3 className="section-title">{mode === 'create' ? 'New game' : 'Edit'}</h3>

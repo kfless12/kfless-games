@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import { setStandingsOverride } from '@/app/games/actions';
+import { keepValuesOnSubmit } from '@/app/keep-form';
 import { emptyResultState, type ResultState } from '@/app/games/state';
 
 export type OverrideTeam = { id: string; name: string; colorHex: string };
@@ -91,7 +92,10 @@ export function OverrideForm({
         </ul>
       )}
 
-      <form action={dispatch} className="flex flex-col gap-3 border-t-2 border-rule pt-3">
+      <form
+        onSubmit={keepValuesOnSubmit(dispatch)}
+        className="flex flex-col gap-3 border-t-2 border-rule pt-3"
+      >
         <label className="flex flex-col gap-1 text-base font-semibold">
           Team
           <select name="teamId" required defaultValue="" className="field">

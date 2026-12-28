@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from 'react';
 
+import { keepValuesOnSubmit } from '@/app/keep-form';
+
 import { submitFfaResult } from './actions';
 import { emptyResultState, type ResultState } from './state';
 
@@ -39,7 +41,7 @@ export function FfaForm({ matchId, entries }: { matchId: string; entries: FfaEnt
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    <form onSubmit={keepValuesOnSubmit(formAction)} className="flex flex-col gap-3">
       <input type="hidden" name="matchId" value={matchId} />
 
       <p className="text-base text-muted">

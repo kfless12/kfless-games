@@ -74,7 +74,7 @@ export async function saveProfile(
 
   revalidatePath('/me');
   revalidatePath('/admin');
-  return { error: null, notice: 'Saved.' };
+  return { error: null, notice: 'Saved.', savedAt: Date.now() };
 }
 
 /** SPEC.md §9.2: captains edit their own team's name and logo. Both are logged. */
@@ -135,5 +135,5 @@ export async function saveTeam(_previous: SaveState, formData: FormData): Promis
 
   revalidatePath('/me');
   revalidatePath('/');
-  return { error: null, notice: 'Team saved.' };
+  return { error: null, notice: 'Team saved.', savedAt: Date.now() };
 }

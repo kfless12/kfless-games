@@ -2,6 +2,8 @@
 
 import { useActionState } from 'react';
 
+import { keepValuesOnSubmit } from '@/app/keep-form';
+
 import { saveTeam } from './actions';
 import { ImagePicker } from './image-picker';
 import { emptySaveState, type SaveState } from './state';
@@ -26,7 +28,7 @@ export function TeamForm({
   );
 
   return (
-    <form action={formAction} className="flex flex-col gap-5">
+    <form onSubmit={keepValuesOnSubmit(formAction)} className="flex flex-col gap-5">
       <input type="hidden" name="teamId" value={teamId} />
 
       <div className="flex items-center gap-3">
@@ -39,6 +41,7 @@ export function TeamForm({
       </div>
 
       <ImagePicker
+        key={state.savedAt ?? 0}
         name="logo"
         label={logoUrl ? 'Change logo' : 'Add logo'}
         currentUrl={logoUrl}

@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import { savePlayerIdentity } from '@/app/admin/actions';
+import { keepValuesOnSubmit } from '@/app/keep-form';
 import { type AdminActionState, emptyAdminState } from '@/app/admin/state';
 
 /**
@@ -25,7 +26,7 @@ export function IdentityForm({
   );
 
   return (
-    <form action={formAction} className="card flex flex-col gap-4">
+    <form onSubmit={keepValuesOnSubmit(formAction)} className="card flex flex-col gap-4">
       <input type="hidden" name="playerId" value={playerId} />
 
       <div>

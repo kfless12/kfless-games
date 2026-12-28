@@ -57,7 +57,11 @@ export async function createGame(
   });
 
   revalidate();
-  return { error: null, notice: `Added ${created.name}. Schedule it to build the bracket.` };
+  return {
+    error: null,
+    notice: `Added ${created.name}. Schedule it to build the bracket.`,
+    savedAt: Date.now(),
+  };
 }
 
 export async function updateGame(

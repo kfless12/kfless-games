@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 
+import { keepValuesOnSubmit } from '@/app/keep-form';
 import { RATING_FIELDS, RATING_MAX, RATING_MIN, TEXT_FIELDS } from '@/lib/profile';
 
 import { saveProfile } from './actions';
@@ -31,7 +32,7 @@ export function ProfileForm({
   const str = (key: string) => (values[key] == null ? '' : String(values[key]));
 
   return (
-    <form action={formAction} className="flex flex-col gap-6">
+    <form onSubmit={keepValuesOnSubmit(formAction)} className="flex flex-col gap-6">
       <input type="hidden" name="playerId" value={playerId} />
 
       <div>
@@ -39,7 +40,13 @@ export function ProfileForm({
         <p className="mt-1 text-base text-muted">{subtitle}</p>
       </div>
 
-      <ImagePicker name="photo" label={photoUrl ? 'Change photo' : 'Add photo'} currentUrl={photoUrl} />
+      {/* Re-keyed on each successful save, so the file just uploaded is let go of. */}
+      <ImagePicker
+        key={state.savedAt ?? 0}
+        name="photo"
+        label={photoUrl ? 'Change photo' : 'Add photo'}
+        currentUrl={photoUrl}
+      />
 
       <fieldset className="flex flex-col gap-4">
         <legend className="section-title">The basics</legend>
