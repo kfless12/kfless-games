@@ -58,6 +58,8 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
 
   const position = leaderboard.findIndex((row) => row.teamId === team.id);
   const standing = position === -1 ? null : leaderboard[position];
+  // Before anything is scored every team is level on zero; there is no placing.
+  const anythingScored = scoring.games.some((game) => game.status === 'COMPLETE');
 
   const captains = roster.filter((player) => player.isCaptain);
   const drafted = roster.filter((player) => !player.isCaptain);
@@ -96,9 +98,13 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
           <SectionHeading title="Where they stand" />
           <div className="card-quiet flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              <PlacementBadge placement={position + 1} />
+              <PlacementBadge placement={anythingScored ? position + 1 : null} />
               <span className="flex-1 text-base font-bold">
-                {position === 0 ? 'Leading' : `${position + 1} of ${leaderboard.length}`}
+                {!anythingScored
+                  ? 'Nothing scored yet'
+                  : position === 0
+                    ? 'Leading'
+                    : `${position + 1} of ${leaderboard.length}`}
               </span>
               <span className="text-3xl font-black tabular-nums">{standing.totalPoints}</span>
             </div>
@@ -191,7 +197,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
         wrong one. The admin console is the route for editing another team.
       */}
       {identity?.teamId === team.id && canActForTeam(identity, team.id) && (
-        <Link href="/me" className="btn btn-primary w-full">
+        <Link href="/me?edit=1#team" className="btn btn-primary w-full">
           Edit this team
         </Link>
       )}

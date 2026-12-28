@@ -11,6 +11,7 @@ import { RATING_FIELDS, TEXT_FIELDS } from '@/lib/profile';
 import { ProfileForm, type ProfileFormValues } from './profile-form';
 import { PageHeader, SectionHeading, TeamMark } from '@/app/ui';
 
+import { SignOut } from './sign-out';
 import { TeamForm } from './team-form';
 
 export const dynamic = 'force-dynamic';
@@ -114,7 +115,7 @@ export default async function MePage({
           />
 
           {canEditTeam && (
-            <section className="border-t-[3px] border-ink pt-6">
+            <section id="team" className="scroll-mt-4 border-t-[3px] border-ink pt-6">
               <TeamForm
                 teamId={team.id}
                 name={team.name}
@@ -149,12 +150,16 @@ export default async function MePage({
                 </span>
               </Link>
               {canEditTeam && (
-                <Link href="/me?edit=1" className="btn w-full">
+                <Link href="/me?edit=1#team" className="btn w-full">
                   Edit team name, motto and logo
                 </Link>
               )}
             </section>
           )}
+
+          <section className="flex flex-col gap-3 border-t-[3px] border-ink pt-6">
+            <SignOut />
+          </section>
         </>
       )}
     </main>

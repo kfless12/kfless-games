@@ -456,13 +456,32 @@ Players are deliberately excluded, since starting affects everyone queued behind
 The default landing page for anyone with a cookie.
 
 - **"You're up" banner** — large, unmissable, when the signed-in player's team (or entry) is `NOW_PLAYING` or `ON_DECK`. Includes the station name.
+  Whatever is on *now* is listed first, ahead of anything merely on deck —
+  stations sort alphabetically, and the one match under way must not be the
+  last line of the banner. A free-for-all heat reads "All 4 teams" rather than
+  listing every team.
+- **What to do next, while there is something.** A card that is not finished
+  gets a prompt and a button here (§9.1 has players fill it in "from their
+  dashboard", and this is where a join link lands). A live draft gets a link to
+  the board, and the captain on the clock gets the same "Your pick" panel the
+  board shows them.
 - **My next matches** — this player's team's upcoming matches across all games and days.
 - **Live queue** — all stations, showing now playing / on deck / in the hole.
-- **Standings snapshot** — top-line team points.
+- **Standings snapshot** — top-line team points. Before anything has been
+  scored no team is given a placing: they are all level on zero and the order is
+  only alphabetical, so a gold, silver and bronze would be invented.
+
+The dashboard runs no query it does not show the result of — it is the page
+every phone polls every ten seconds. Sign out is not on it: it lives at the
+bottom of the profile page and asks first, because getting back in means finding
+a link or asking for a code.
 
 ### 7.3 Polling
 
 - 10-second interval on the dashboard and queue; 5 seconds on the draft page.
+- 30 seconds on the standings — it only moves when a game is scored, but it is
+  the page that gets left open on a tablet or a TV, and a scoreboard that needs
+  a reload is a scoreboard that is wrong.
 - 15 seconds on a game's page, and only while that game is scheduled or under
   way. A bracket left open on a phone is exactly the stale-data-shown-as-current
   case below, so it has to refresh; it is slower than the queue because it is
@@ -486,6 +505,14 @@ widen that back out, both deliberate:
 - a **whole-team game** nudges the whole team, because everyone is playing;
 - an entry with **nobody assigned** nudges the whole team, because assignment is
   optional and the alternative is telling nobody.
+
+The queue page marks which side of a match is yours by the same rule, per side,
+rather than marking every side that belongs to your team.
+
+Its buttons follow who is looking: "Report result" only for someone who may
+report that match (§8) — everyone else gets "Open game" — and both land on the
+match itself rather than the top of its game. "Bump" is offered on matches
+further back, not on the one already on deck.
 
 **Short entry labels.** Previews and bracket cells show `T1 Kevin/Jake` — team
 tag by draft position, plus the first names of the assigned players — falling

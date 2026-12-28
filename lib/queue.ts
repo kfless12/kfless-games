@@ -28,6 +28,8 @@ export type QueueMatch = {
   id: string;
   gameId: string;
   gameName: string;
+  /** games.format, so a single elimination is not described as a "winners" bracket. */
+  gameFormat: string;
   gameSortOrder: number;
   /** Copied from the game when the tournament was generated. */
   station: string | null;
@@ -155,17 +157,45 @@ export type QueueViewer = { personId: string; teamId: string | null };
  *   optional (§4.4) and the alternative is telling nobody at all.
  */
 export function isViewersMatch(match: QueueMatch, viewer: QueueViewer | null): boolean {
+  return match.sides.some((side) => isViewersSide(match, side, viewer));
+}
+
+/**
+ * Whether one side of a match is the viewer's — the rule above, per side, so a
+ * list can mark "that one is you" on the same terms the banner uses to say
+ * "you're up". Marking every side that belongs to the viewer's team told a
+ * whole beer pong team that each of its pairs was theirs.
+ */
+export function isViewersSide(
+  match: QueueMatch,
+  side: QueueSide,
+  viewer: QueueViewer | null,
+): boolean {
   if (!viewer) return false;
+  if (side.playerIds.includes(viewer.personId)) return true;
 
-  for (const side of match.sides) {
-    if (side.playerIds.includes(viewer.personId)) return true;
-
-    if (side.teamId !== null && side.teamId === viewer.teamId) {
-      if (match.wholeTeamGame || side.playerIds.length === 0) return true;
-    }
+  if (side.teamId !== null && side.teamId === viewer.teamId) {
+    return match.wholeTeamGame || side.playerIds.length === 0;
   }
 
   return false;
+}
+
+/**
+ * A match on one line: "T1 Kevin/Jake v T2-B".
+ *
+ * A heat is everyone at once, and listing four team names wraps to three lines
+ * in a banner meant to be read at a glance, so a heat with more than two sides
+ * just says how many are in it.
+ */
+export function describeSides(match: QueueMatch, form: 'short' | 'full' = 'short'): string {
+  if (match.bracket === 'HEAT' && match.sides.length > 2) {
+    return `All ${match.sides.length} ${match.wholeTeamGame ? 'teams' : 'entries'}`;
+  }
+
+  return match.sides
+    .map((side) => (form === 'full' ? side.label : side.shortLabel) ?? 'TBC')
+    .join(' v ');
 }
 
 /**
@@ -210,7 +240,13 @@ export function findYoureUp(queues: StationQueue[], viewer: QueueViewer | null):
     }
   }
 
-  return hits;
+  // What is on now leads, wherever its station sorts. Stations are alphabetical,
+  // so the one match actually under way could be the last line of the banner,
+  // under three that are only next. Array.sort is stable, so station order
+  // holds within each group.
+  return hits.sort(
+    (a, b) => (a.slot === 'NOW_PLAYING' ? 0 : 1) - (b.slot === 'NOW_PLAYING' ? 0 : 1),
+  );
 }
 
 /**
@@ -283,7 +319,7 @@ export function explainStartRefusal(
   if (!queue) return 'That match is not in the queue.';
   if (queue.nowPlaying?.id === matchId) return 'That match is already under way.';
   if (queue.nowPlaying) {
-    return `${queue.nowPlaying.sides.map((side) => side.label ?? 'TBC').join(' v ')} is still on at ${queue.station}.`;
+    return `${describeSides(queue.nowPlaying, 'full')} is still on at ${queue.station}.`;
   }
   if (queue.onDeck?.id === matchId) return null;
 

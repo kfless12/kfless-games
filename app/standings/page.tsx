@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { Poller } from '@/app/poller';
 import { isAdmin, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { standingsOverrides } from '@/lib/db/schema';
@@ -69,6 +70,14 @@ export default async function StandingsPage() {
         }
       />
 
+      {/*
+        Slow, because the table only moves when a game is scored — but it does
+        have to move by itself. This is the page that gets left open on a
+        tablet or put up on a TV, and one that needs a reload to show the new
+        leader is a scoreboard that is wrong.
+      */}
+      <Poller intervalMs={30_000} />
+
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Leaderboard"
@@ -95,7 +104,8 @@ export default async function StandingsPage() {
                 className={`block ${index === 0 && scoredGames > 0 ? 'card-hot' : 'card-quiet'}`}
               >
                 <span className="flex items-center gap-3">
-                  <PlacementBadge placement={index + 1} />
+                  {/* No placings until something is scored — see PlacementBadge. */}
+                  <PlacementBadge placement={scoredGames > 0 ? index + 1 : null} />
                   <TeamMark colorHex={row.colorHex} logoUrl={row.logoUrl} size={40} />
                   <span className="min-w-0 flex-1 truncate text-lg font-black underline">
                     {row.teamName}

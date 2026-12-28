@@ -5,11 +5,13 @@ import {
   bumpPositionFor,
   buildStationQueues,
   compareQueueOrder,
+  describeSides,
   explainStartRefusal,
   authorizeQueueStart,
   findMyMatches,
   findYoureUp,
   isViewersMatch,
+  isViewersSide,
   type QueueViewer,
   type MatchStatus,
   type QueueMatch,
@@ -25,6 +27,7 @@ function match(overrides: Partial<QueueMatch> = {}): QueueMatch {
     id: overrides.id ?? `m${counter}`,
     gameId: 'game-1',
     gameName: 'Beer Pong',
+    gameFormat: 'DOUBLE_ELIM',
     gameSortOrder: 0,
     station: 'Pong Table',
     bracket: 'WINNERS',
@@ -534,3 +537,128 @@ describe('authorizeQueueStart — SPEC.md §7.1', () => {
   });
 });
 
+
+/*
+ * The queue page marks which side of a match is the viewer's. It used to mark
+ * any side belonging to the viewer's team, which in beer pong is wrong the same
+ * way the banner was: a team fields two pairs, and three of its four or five
+ * players are not in the one being called.
+ */
+describe('isViewersSide — SPEC.md §7.4', () => {
+  const pairs = () =>
+    match({
+      sides: [
+        { ...match().sides[0], teamId: 'team-1', playerIds: ['kevin', 'jake'] },
+        { ...match().sides[1], teamId: 'team-2', playerIds: [] },
+      ],
+    });
+
+  it('marks the side the viewer is assigned to', () => {
+    const m = pairs();
+    assert.equal(isViewersSide(m, m.sides[0], viewer('team-1', 'kevin')), true);
+    assert.equal(isViewersSide(m, m.sides[1], viewer('team-1', 'kevin')), false);
+  });
+
+  it('does not mark a teammate\'s pair', () => {
+    const m = pairs();
+    assert.equal(isViewersSide(m, m.sides[0], viewer('team-1', 'someone-else')), false);
+  });
+
+  it('marks an unassigned entry for the whole team', () => {
+    const m = pairs();
+    assert.equal(isViewersSide(m, m.sides[1], viewer('team-2', 'anyone')), true);
+  });
+
+  it('marks the team\'s side for everyone in a whole-team game', () => {
+    const m = match({ wholeTeamGame: true });
+    assert.equal(isViewersSide(m, m.sides[0], viewer('team-1', 'anyone')), true);
+    assert.equal(isViewersSide(m, m.sides[1], viewer('team-1', 'anyone')), false);
+  });
+
+  it('agrees with isViewersMatch about whether any side is theirs', () => {
+    const cases: [QueueMatch, QueueViewer][] = [
+      [pairs(), viewer('team-1', 'kevin')],
+      [pairs(), viewer('team-1', 'someone-else')],
+      [pairs(), viewer('team-2', 'anyone')],
+      [match({ wholeTeamGame: true }), viewer('team-1')],
+      [match(), viewer('team-3')],
+    ];
+    for (const [m, who] of cases) {
+      assert.equal(
+        m.sides.some((side) => isViewersSide(m, side, who)),
+        isViewersMatch(m, who),
+      );
+    }
+  });
+
+  it('is false for nobody signed in', () => {
+    const m = pairs();
+    assert.equal(isViewersSide(m, m.sides[0], null), false);
+  });
+});
+
+describe('describeSides', () => {
+  it('joins the short labels of a two-sided match', () => {
+    assert.equal(describeSides(match()), 'T1-A v T2-A');
+  });
+
+  it('says a slot is still to be decided', () => {
+    const m = match({
+      sides: [match().sides[0], { ...match().sides[1], entryId: null, shortLabel: null, label: null }],
+    });
+    assert.equal(describeSides(m), 'T1-A v TBC');
+  });
+
+  // Four team names in a row wrap to three lines on a phone, in the banner that
+  // is supposed to be read at a glance — and everybody is in a heat anyway.
+  it('does not list every team in a heat', () => {
+    const side = match().sides[0];
+    const heat = match({
+      bracket: 'HEAT',
+      wholeTeamGame: true,
+      sides: [1, 2, 3, 4].map((n) => ({ ...side, entryId: `e${n}`, shortLabel: `Team ${n}` })),
+    });
+    assert.equal(describeSides(heat), 'All 4 teams');
+  });
+
+  it('counts entries rather than teams when a team fields more than one', () => {
+    const side = match().sides[0];
+    const heat = match({
+      bracket: 'HEAT',
+      wholeTeamGame: false,
+      sides: Array.from({ length: 8 }, (_, n) => ({ ...side, entryId: `e${n}` })),
+    });
+    assert.equal(describeSides(heat), 'All 8 entries');
+  });
+
+  it('still names both sides of a two-entry heat', () => {
+    const heat = match({ bracket: 'HEAT' });
+    assert.equal(describeSides(heat), 'T1-A v T2-A');
+  });
+
+  it('can use the full labels', () => {
+    assert.equal(describeSides(match(), 'full'), 'Team One — A v Team Two — A');
+  });
+});
+
+describe('the banner puts what is on now first', () => {
+  it('lists a match under way ahead of one merely on deck, whatever the station order', () => {
+    // Stations sort alphabetically, so "Zed" comes last — but that is the one
+    // the viewer is playing at right now.
+    const queues = buildStationQueues([
+      match({ id: 'deck-a', station: 'Alpha' }),
+      match({ id: 'live-z', station: 'Zed', status: 'IN_PROGRESS' }),
+      match({ id: 'deck-m', station: 'Mid' }),
+    ]);
+    const hits = findYoureUp(queues, viewer('team-1'));
+
+    assert.deepEqual(
+      hits.map((hit) => [hit.slot, hit.match.id]),
+      [
+        ['NOW_PLAYING', 'live-z'],
+        ['ON_DECK', 'deck-a'],
+        ['ON_DECK', 'deck-m'],
+      ],
+    );
+  });
+});

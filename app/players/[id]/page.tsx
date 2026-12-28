@@ -55,7 +55,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       <PlayerCard player={row.player} team={row.team} />
 
       {isMe && (
-        <Link href="/me" className="btn btn-primary w-full">
+        <Link href="/me?edit=1" className="btn btn-primary w-full">
           Edit my card
         </Link>
       )}

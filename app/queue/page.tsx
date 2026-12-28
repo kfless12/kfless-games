@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { Poller } from '@/app/poller';
 import { isAdmin, requireIdentity } from '@/lib/auth';
+import { authorizeSubmission } from '@/lib/engine/submit';
 import { authorizeQueueStart, buildStationQueues, startableMatchIds } from '@/lib/queue';
 import { loadQueueMatches } from '@/lib/queue-db';
 
@@ -42,6 +43,28 @@ export default async function QueuePage() {
   const mayStart = authorizeQueueStart(identity).allowed;
   const canStart = mayStart ? [...startable, ...playing] : [];
 
+  /*
+   * Which matches this viewer may report, so the button says "Report result"
+   * only to someone who can. It said so to everybody, and for most of them it
+   * led to a page with no form on it. Same function the submission itself uses
+   * (SPEC.md §8) — a heat is the exception, which only the admin records
+   * (§6.4), and reportFfaResult enforces that separately.
+   */
+  const canReport = matches
+    .filter((match) =>
+      match.bracket === 'HEAT'
+        ? admin
+        : authorizeSubmission({
+            identity,
+            entriesInMatch: match.sides
+              .filter((side) => side.teamId !== null)
+              .map((side) => ({ teamId: side.teamId!, playerIds: side.playerIds })),
+            captainTeamId: identity.teamId,
+            wholeTeamGame: match.wholeTeamGame,
+          }).allowed,
+    )
+    .map((match) => match.id);
+
   return (
     <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-5 px-4 py-6">
       <PageHeader
@@ -58,8 +81,9 @@ export default async function QueuePage() {
 
       <QueueView
         queues={queues}
-        myTeamId={identity?.teamId ?? null}
+        viewer={{ personId: identity.personId, teamId: identity.teamId }}
         canStart={canStart}
+        canReport={canReport}
         isAdmin={admin}
       />
     </main>

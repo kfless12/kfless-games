@@ -103,8 +103,15 @@ export function TeamMark({
   );
 }
 
-/** 1st, 2nd and 3rd get their medal colour; everything else stays ink. */
-export function PlacementBadge({ placement }: { placement: number }) {
+/**
+ * 1st, 2nd and 3rd get their medal colour; everything else stays ink.
+ *
+ * `null` is "no placing yet" and draws a dash. Before anything has been scored
+ * every team is on zero and the order is only alphabetical, so handing out a
+ * gold, a silver and a bronze told three teams they were ahead of a fourth for
+ * no reason at all.
+ */
+export function PlacementBadge({ placement }: { placement: number | null }) {
   const medal =
     placement === 1
       ? 'var(--gold)'
@@ -116,10 +123,12 @@ export function PlacementBadge({ placement }: { placement: number }) {
 
   return (
     <span
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-ink text-sm font-black tabular-nums"
+      className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-black tabular-nums ${
+        placement === null ? 'border-rule text-muted' : 'border-ink'
+      }`}
       style={medal ? { backgroundColor: medal, color: 'var(--ink)' } : undefined}
     >
-      {placement}
+      {placement ?? '–'}
     </span>
   );
 }

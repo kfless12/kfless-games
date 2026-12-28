@@ -466,7 +466,22 @@ applies to tapping start.
 `/` is the dashboard: the "you're up" banner with the station name, your next
 matches across all games and days, the live queue, and a standings snapshot.
 
-Polling is 10s on the dashboard and queue, 5s on the draft, and refetches
+The dashboard also says what to do next while there is something: a prompt to
+finish your card until it is complete, a link to the draft while it is live, and
+"Your pick" for the captain on the clock. Sign out moved off it to the bottom of
+`/me`, behind a confirmation — it was one tap on the most-opened page, and
+getting back in means finding your link.
+
+It runs no query it does not display. It used to open with a three-query
+database health check whose failure branch could not be reached, on the page
+every phone polls every ten seconds.
+
+On the queue page, "Report result" shows only to someone who may report that
+match; everyone else gets "Open game". Both land on the match, not the top of
+its game. Your own side is marked per person, the same rule the banner uses.
+
+Polling is 10s on the dashboard and queue, 5s on the draft, 15s on a game being
+played, 30s on the standings, and refetches
 immediately on `visibilitychange` — phones suspend background tabs, and §7.3
 calls that the most likely real-world bug in the app. Each tick pings
 `/api/pulse` first, because `router.refresh()` cannot fail visibly and a page
