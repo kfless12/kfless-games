@@ -69,6 +69,13 @@ Everything below is explained further down; this is the order to do it in.
     its points on the board.
 12. Wrong result: **Fix this result** on the match. Wrong table: edit the
     game's station and its matches move with it.
+13. Put `/tv` on a television or a propped-up tablet (sign it in with any code
+    first). Need everyone's attention? Type an **Announcement** on `/admin`.
+
+**At the end**
+
+14. Open `/awards`. Only you can see it. Read them out, then tap **Reveal to
+    everyone**.
 
 **Check once, well ahead**
 
@@ -210,6 +217,12 @@ app/                 routes (App Router)
   admin/             gated admin console, credential list, edit any card
   api/health/        liveness + DB readiness endpoint
   api/images/[id]/   serves images out of Postgres
+  tv/                the big screen (§17.5)
+  awards/            the podium and the awards, behind the admin's reveal (§17.6)
+  album/             the shared photo album (§17.8)
+  results-feed.tsx   the "latest results" list (§17.2)
+  reality-card.tsx   "scouting report vs reality" on a player's card (§17.1)
+  announcement-banner.tsx  the announcement, as everyone sees it (§17.4)
 lib/
   entries.ts         short entry labels for previews (pure, tested)
   auth.ts            THE auth module — identify() and nothing else
@@ -229,6 +242,15 @@ lib/
   queue-db.ts        loads the queue in one pass
   game-view.ts       how a game's matches are grouped and ordered (pure, tested)
   pending-results.ts the localStorage retry queue (pure, tested)
+  match-facts.ts     finished matches in one shape, for the three below (pure)
+  feed.ts            the latest-results list (pure, tested)
+  records.ts         win-loss records and the scouting verdict (pure, tested)
+  awards.ts          the award rules, ties included (pure, tested)
+  points-remaining.ts  the most a team can still win (pure, tested)
+  announcement.ts    announcement text rules (pure, tested)
+  draft-announce.ts  when the draft board announces a pick (pure, tested)
+  album.ts           album caps and who may take a photo down (pure, tested)
+  album-db.ts        loads a page of the album; stores a photo under the cap
   engine/
     seeding.ts       bracket order, same-team separation, byes
     bracket.ts       the full skeleton with every pointer wired
@@ -1030,7 +1052,7 @@ it, and with every route `force-dynamic` there is nothing to cache.
 
 ### Costs and limits
 
-The Worker bundles to **1.70 MB gzipped**, inside the 3 MB Workers Free limit.
+The Worker bundles to **1.80 MB gzipped**, inside the 3 MB Workers Free limit.
 Check it again after adding a dependency. The upload prints it; to see it
 without deploying:
 

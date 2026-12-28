@@ -112,7 +112,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
               <span className="text-3xl font-black tabular-nums">{standing.totalPoints}</span>
             </div>
 
-            <p className="flex flex-wrap gap-1.5">
+            <p className="flex flex-wrap items-center gap-x-1.5">
               {standing.firsts > 0 && (
                 <span className="chip" style={{ backgroundColor: 'var(--gold)', color: 'var(--ink)' }}>
                   {standing.firsts} &times; 1st
@@ -130,8 +130,18 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                 <span className="text-base text-muted">No points scored yet.</span>
               ) : (
                 standing.perGame.map((game) => (
-                  <Link key={game.gameId} href={`/games/${game.gameId}`} className="chip chip-quiet">
-                    {game.gameName} {game.points}
+                  /*
+                    The link is the 44px target (SPEC.md §11); the chip inside it
+                    stays chip-sized. As the link itself it was 26px tall.
+                  */
+                  <Link
+                    key={game.gameId}
+                    href={`/games/${game.gameId}`}
+                    className="inline-flex min-h-11 items-center"
+                  >
+                    <span className="chip chip-quiet underline">
+                      {game.gameName} {game.points}
+                    </span>
                   </Link>
                 ))
               )}

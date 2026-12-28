@@ -959,9 +959,10 @@ change that breaks one is a bug even if `npm test` is green.
    query cache is on by default with a 60-second TTL, and this app polls every
    5–10 seconds and derives everything at read time, so a 60-second read cache
    would show stale standings and a stale queue.
-4. **Bundle size.** The Worker bundle is 1.70 MB gzipped against a 3 MB limit
-   on the Free plan (it was 1.54 MB when first measured, and 1.63 MB before the
-   usability pass in §16.6). Check it after adding any dependency. The upload
+4. **Bundle size.** The Worker bundle is 1.80 MB gzipped against a 3 MB limit
+   on the Free plan (it was 1.54 MB when first measured, 1.70 MB after the
+   usability pass in §16.6, and the extras in §17 added the rest — no new
+   dependency among them). Check it after adding any dependency. The upload
    step prints it; to see it without deploying, run `npm run cf:build` and then
    `npx wrangler deploy --dry-run --outdir <somewhere>` and read "Total Upload".
 5. **CPU time, and requests per day.** Workers meters CPU time per request, and
@@ -1036,6 +1037,42 @@ custom domain, and CPU time per request on the plan in use (rule 5). The
 dashboard does fewer queries per poll than it did; game pages and the
 standings now poll as well (§7.3), which is more requests while people are on
 them.
+
+### 16.7 Re-verified after the extras
+
+§17 added three migrations (`0008` the announcement, `0009` the awards switch,
+`0010` the album), three pages (`/tv`, `/awards`, `/album`) and a row lock in
+the album upload. Built and run locally in `workerd` against a migrated
+Postgres, driven through a browser:
+
+- Worker bundle 1.80 MB gzipped.
+- Every page as the admin, a captain and a player — 31 routes each — with no
+  console error, no 5xx, no horizontal overflow at 390px, and no tap target
+  under 44px.
+- Each extra end to end: records and the scouting verdicts, the results feed
+  and its links, points remaining, an announcement posted and seen on a second
+  phone without a reload, the big screen at 1920, 1024 and 390 wide, the awards
+  hidden then revealed then hidden, a draft through pick 13 with every pick
+  announced on a watching phone, and the album from upload to take-down.
+- The album's upload transaction — a `select … for update` on the uploader's
+  row, inside a transaction, on the Worker's single connection (rule 2). Four
+  uploads sent at once by someone with one slot left: one stored, three
+  refused.
+- Every new action refused when its request was replayed by somebody not
+  allowed to make it — a captain, a player, and nobody signed in.
+- The earlier flows again: report and undo through the queue, every older
+  form, queue controls, result edits.
+
+What it costs, against rule 5: the dashboard reads two more small queries a
+poll for the results feed and nothing for the announcement. The big screen is
+one more poller, at 15 seconds. The album is not polled; a page of it is up to
+24 image requests the first time a phone opens it and none after, since images
+are cached for good.
+
+Not verified here, as before: the deploy, and CPU time on the plan in use. An
+album photo is up to 600 KB that the Worker copies out of Postgres, against
+about 200 KB for a player photo — worth a look in the Cloudflare dashboard
+with a few real photos in.
 
 ---
 
