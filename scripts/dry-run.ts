@@ -174,7 +174,7 @@ async function main() {
         .select({ id: matches.id })
         .from(matches)
         .where(and(eq(matches.gameId, game.id), eq(matches.status, 'READY')))
-        .orderBy(asc(matches.round), asc(matches.slot))
+        .orderBy(asc(matches.round), asc(matches.bracket), asc(matches.slot))
         .limit(1);
       if (next) {
         await db.update(matches).set({ status: 'IN_PROGRESS' }).where(eq(matches.id, next.id));
@@ -212,6 +212,11 @@ async function main() {
     } else {
       // Play every ready match until none are left, or until this game's
       // leaveAfter says to stop.
+      //
+      // Ordered by bracket as well as round and slot. A winners match and a
+      // losers match share a round and slot, and without a tie-break Postgres
+      // returned whichever it liked — so the "deterministic" dry run consumed
+      // its random numbers in a different order from one run to the next.
       let played = 0;
       for (let guard = 0; guard < 80; guard += 1) {
         if (plan.leaveAfter !== undefined && played >= plan.leaveAfter) break;
@@ -220,7 +225,7 @@ async function main() {
           .select({ id: matches.id })
           .from(matches)
           .where(and(eq(matches.gameId, game.id), eq(matches.status, 'READY')))
-          .orderBy(asc(matches.round), asc(matches.slot))
+          .orderBy(asc(matches.round), asc(matches.bracket), asc(matches.slot))
           .limit(1);
         if (ready.length === 0) break;
 
@@ -258,7 +263,7 @@ async function main() {
           .select({ id: matches.id })
           .from(matches)
           .where(and(eq(matches.gameId, game.id), eq(matches.status, 'READY')))
-          .orderBy(asc(matches.round), asc(matches.slot))
+          .orderBy(asc(matches.round), asc(matches.bracket), asc(matches.slot))
           .limit(1);
         if (next) {
           await db.update(matches).set({ status: 'IN_PROGRESS' }).where(eq(matches.id, next.id));

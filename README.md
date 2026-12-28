@@ -282,8 +282,9 @@ played. Days one and two are finished and scored. Day three is left in progress
 — a single-elimination bracket half-played and a heat on — so the queue, the
 "you're up" banner and a game's "play now" list all have something in them.
 That is what the app looks like for most of the weekend, and a dry run where
-everything is finished shows none of it. Deterministic, so a rerun gives
-identical data.
+everything is finished shows none of it. Deterministic: rerunning it against
+the same roster gives identical data. (A re-seed mints new team ids, and
+bracket seeding breaks ties on those, so results differ after `db:demo`.)
 
 The draft order comes from `lib/draft.ts`, not from anything invented in the
 script, so the seeded board is the same snake order a live draft would produce —
