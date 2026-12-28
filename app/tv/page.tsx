@@ -55,7 +55,7 @@ export default async function BigScreen() {
       loadHeadToHead(db),
       db.select().from(standingsOverrides),
       readEventState(db),
-      loadMatchFacts(db, { limit: FEED_LENGTH + 4 }),
+      loadMatchFacts(db, { limit: FEED_LENGTH }),
     ]);
 
   const now = new Date();

@@ -78,6 +78,7 @@ export default async function DraftPage() {
           draft.history[0]
             ? {
                 pickNumber: draft.history[0].pickNumber,
+                playerId: draft.history[0].player.id,
                 round: draft.history[0].round,
                 playerName: draft.history[0].player.fullName,
                 nickname: draft.history[0].player.nickname,

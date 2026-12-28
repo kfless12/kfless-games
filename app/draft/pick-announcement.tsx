@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react';
 
-import { pickAnnouncement } from '@/lib/draft-announce';
+import { NO_PICK, pickAnnouncement, type PickMark } from '@/lib/draft-announce';
 
 export type AnnouncedPick = {
   pickNumber: number;
+  /** Who was picked: two picks can share a number across an undo. */
+  playerId: string;
   round: number;
   playerName: string;
   nickname: string | null;
@@ -36,9 +38,11 @@ export function PickAnnouncement({
   latest: AnnouncedPick | null;
   totalPicks: number;
 }) {
-  const latestNumber = latest?.pickNumber ?? 0;
+  const mark: PickMark = latest
+    ? { pickNumber: latest.pickNumber, playerId: latest.playerId }
+    : NO_PICK;
 
-  const [seen, setSeen] = useState(latestNumber);
+  const [seen, setSeen] = useState<PickMark>(mark);
   const [showing, setShowing] = useState<AnnouncedPick | null>(null);
 
   /*
@@ -46,8 +50,8 @@ export function PickAnnouncement({
    * its mark in the same pass that it learns of the pick, or a second poll
    * arriving first would announce it twice.
    */
-  if (latestNumber !== seen) {
-    const next = pickAnnouncement(seen, latestNumber);
+  if (mark.pickNumber !== seen.pickNumber || mark.playerId !== seen.playerId) {
+    const next = pickAnnouncement(seen, mark);
     setSeen(next.seen);
     // An undo also withdraws the announcement of the pick it undid.
     setShowing(next.announce ? latest : null);

@@ -210,7 +210,13 @@ export function computeAwards(input: {
   const scored = facts.filter(isDecided).flatMap((fact) => {
     const { winner, loser } = winnerAndLoser(fact);
     if (winner.score === null || loser.score === null) return [];
-    return [{ fact, winner, loser, margin: winner.score - loser.score }];
+    /*
+     * The size of the gap, not winner minus loser. Bracket scores are not
+     * checked against the winner (only a round robin's are), and some games
+     * are won by the lower number — either way a signed margin goes negative
+     * and a negative one is "smaller" than every real result.
+     */
+    return [{ fact, winner, loser, margin: Math.abs(winner.score - loser.score) }];
   });
   const newestFirst = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
     (b.fact.completedAt?.getTime() ?? 0) - (a.fact.completedAt?.getTime() ?? 0) ||

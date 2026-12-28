@@ -225,6 +225,36 @@ describe('matches', () => {
     assert.equal(find(awards, 'NAIL_BITER'), undefined);
   });
 
+  /*
+   * Bracket scores are not checked against the winner — only a round robin's
+   * are (lib/engine/round-robin.ts) — and some games are won by the lower
+   * score. Measured as winner minus loser, a result typed "3-10" for the
+   * winner was a margin of minus seven: smaller than any real one, so it took
+   * "closest call" from the 10-9 that earned it.
+   */
+  it('measures a margin by its size, whichever side has the bigger number', () => {
+    const awards = awardsFor(
+      {},
+      { facts: [fact('tight', 10, 9), fact('middling', 10, 6), fact('backwards', 3, 10), fact('wide', 10, 1)] },
+    );
+    const closest = find(awards, 'NAIL_BITER')!;
+    const blowout = find(awards, 'BLOWOUT')!;
+
+    assert.equal(closest.kind === 'MATCH' && closest.matchId, 'tight');
+    assert.equal(blowout.kind === 'MATCH' && blowout.matchId, 'wide');
+  });
+
+  it('still finds a blowout and a closest call in a game the lower score wins', () => {
+    const awards = awardsFor({}, { facts: [fact('a', 2, 9), fact('b', 4, 5), fact('c', 3, 6)] });
+    const closest = find(awards, 'NAIL_BITER')!;
+    const blowout = find(awards, 'BLOWOUT')!;
+
+    assert.equal(blowout.kind === 'MATCH' && blowout.matchId, 'a');
+    assert.equal(closest.kind === 'MATCH' && closest.matchId, 'b');
+    // The score is printed as it was entered, winner first.
+    assert.equal(blowout.citation, 'Aces beat Brews 2\u20139 at Quarters.');
+  });
+
   it('gives no "closest" when there is only one margin to speak of', () => {
     assert.equal(find(awardsFor({}, { facts: [fact('only', 10, 4)] }), 'NAIL_BITER'), undefined);
     const level = awardsFor({}, { facts: [fact('a', 10, 4), fact('b', 8, 2)] });

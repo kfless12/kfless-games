@@ -63,9 +63,8 @@ export default async function Dashboard() {
       loadHeadToHead(db),
       db.select().from(standingsOverrides),
       readEventState(db),
-      // The newest few only. A few more than are shown, because a bye is a
-      // finished match too and is not news (lib/feed.ts drops it).
-      loadMatchFacts(db, { limit: FEED_LENGTH + 4 }),
+      // The newest few only: this is the page every phone polls.
+      loadMatchFacts(db, { limit: FEED_LENGTH }),
       db
         .select({
           fullName: players.fullName,

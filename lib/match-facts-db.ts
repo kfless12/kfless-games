@@ -6,12 +6,20 @@ import { fullEntryLabel } from '@/lib/entries';
 import type { FactSide, MatchFact } from '@/lib/match-facts';
 
 /**
- * Finished matches, newest first, with who was in them.
+ * Finished matches that somebody actually played, newest first, with who was
+ * in them.
  *
  * `limit` is for the results feed, which shows a handful and is on the page
  * every phone polls: it reads the newest few rows through the completed_at
  * ordering rather than the whole weekend. Records and awards pass no limit —
  * they need every match, and a whole event is well under a hundred.
+ *
+ * Byes are left out here, in the query, not afterwards. A bye is a finished
+ * match with one side, stamped with the moment its bracket was built
+ * (SPEC.md §6.1), so a bracket of twelve entries puts four of them at the top
+ * of "the newest finished matches" the instant it is scheduled. Filtered after
+ * the LIMIT, they took the places of real results and the feed went short, or
+ * empty, until enough new results pushed them down.
  *
  * Two queries, on the caller's handle (lib/db/index.ts).
  */
@@ -36,6 +44,12 @@ export async function loadMatchFacts(
         eq(matches.status, 'COMPLETE'),
         // A game the admin has taken back to DRAFT is not part of the event.
         ne(games.status, 'DRAFT'),
+        // At least two sides with an entry in them: played, not a bye.
+        sql`(
+          select count(*) from ${matchParticipants}
+          where ${matchParticipants.matchId} = ${matches.id}
+            and ${matchParticipants.entryId} is not null
+        ) >= 2`,
       ),
     )
     // The id is only there to make the order total: a script or a seed can
