@@ -35,8 +35,9 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
       .where(eq(players.teamId, id))
       // Captain first, then draft order, so the roster reads the way it was built.
       .orderBy(asc(players.draftPickNumber), asc(players.fullName)),
-    loadScoringData(),
-    loadHeadToHead(),
+    // The same handle as the queries above — see lib/db/index.ts.
+    loadScoringData(db),
+    loadHeadToHead(db),
     db.select().from(standingsOverrides),
   ]);
 

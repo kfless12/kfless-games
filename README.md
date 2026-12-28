@@ -190,6 +190,7 @@ app/                 routes (App Router)
   page.tsx           the player dashboard (§7.2)
   queue/             all stations, start/bump controls
   poller.tsx         shared 10s poller with a reconnecting state
+  keep-form.ts       submits a form without React clearing it on a refusal
   api/pulse/         reachability check the poller can fail against
   draft/             draft board, picks, admin controls, 5s polling
   games/             the games list, per-game match list, result entry
@@ -585,6 +586,12 @@ matches have been played. An edit undoes the match first and undo is recursive,
 so replaying an identical result as an edit wiped everything downstream of it.
 Now the same result twice is saved once.
 
+If you save again while the first save is still on its way, the queue holds the
+newer answer and the reply to the old one no longer clears it. And whatever the
+server said about a match — a refusal, "scores changed", "undone, along with 3
+matches" — stays on that match's card until it is dismissed, even when the card
+has moved to another section because of it.
+
 Each submission also carries what the card was showing — no result yet, or a
 particular winner — and is refused if that is no longer true. Either captain can
 report a match, so without it the second report silently overwrote the first.
@@ -628,6 +635,18 @@ standings order is still recorded as a placement, so the game can say who won it
 and the 1st/2nd-place tie-breakers keep working — but placement pays nothing.
 `points_matrix` is unused for that format, and the admin form asks for whichever
 field the chosen format actually uses.
+
+**The table is read off the matches that were played.** It used to be rebuilt
+by re-running the pairing generator over an unordered read of the entries and
+matching that to the stored matches by round and slot. Postgres moves a row
+when it is updated — saving a lineup updates an entry — and after that every
+regenerated pairing named two entries that had never met. The match rows
+already say who played whom, so the table reads them.
+
+**A score correction is not a re-play.** Editing only the scores writes the
+numbers and nothing else. Changing the winner takes the old result back, which
+is recursive: the edit form says so, and afterwards the card says how many
+later matches were cleared.
 
 **In a round robin the declared winner is the win.** The form asks who won and
 treats cups as optional, so wins are counted from that tick, not by comparing
@@ -847,6 +866,20 @@ So **sending the URL alone shows a stranger nothing**, which is the point — bu
 it also means a demo needs a real credential. Give someone their own magic link
 from `/admin`, or their 6-digit code. Be deliberate about it: a link signs that
 person in *as* that player, with their captain or admin powers.
+
+### One handle per request
+
+On Workers every `getDb()` is a connection — a handshake before its first
+query, held open afterwards — and an invocation may only have six open at once
+([Cloudflare's limits](https://developers.cloudflare.com/workers/platform/limits/)).
+So a page or an action calls `getDb()` once and passes the handle to what it
+calls: `loadQueueMatches(db)`, `loadScoringData(db)`, `recordAudit(…, db)`, the
+upload helpers. The dashboard, which every phone polls, went from six
+connections a request to two.
+
+Never await something that uses the handle from inside that handle's own
+transaction callback. With the Worker's single connection that is a deadlock,
+and it will not show up on the container path, where the pool holds ten.
 
 ### Why the pooling endpoint is mandatory
 

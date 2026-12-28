@@ -69,7 +69,7 @@ async function startMatch(formData: FormData): Promise<QueueActionState> {
    * this, tapping start on something further back would promote it past other
    * teams' games. Bump it first if it genuinely needs to jump.
    */
-  const refusal = explainStartRefusal(buildStationQueues(await loadQueueMatches()), matchId);
+  const refusal = explainStartRefusal(buildStationQueues(await loadQueueMatches(db)), matchId);
   if (refusal) return fail(refusal);
 
   await db.update(matches).set({ status: 'IN_PROGRESS' }).where(eq(matches.id, matchId));
@@ -80,7 +80,7 @@ async function startMatch(formData: FormData): Promise<QueueActionState> {
     targetType: 'match',
     targetId: matchId,
     after: { station: match.station },
-  });
+  }, db);
 
   revalidate();
   return { error: null, notice: 'Started.' };
@@ -108,7 +108,7 @@ async function unstartMatch(formData: FormData): Promise<QueueActionState> {
     action: 'queue.unstart',
     targetType: 'match',
     targetId: matchId,
-  });
+  }, db);
 
   revalidate();
   return { error: null, notice: 'Put back in the queue.' };
@@ -127,7 +127,7 @@ async function bumpMatch(formData: FormData): Promise<QueueActionState> {
   if (!match) return fail('That match no longer exists.');
 
   // Position is relative to the other matches at the same station.
-  const all = await loadQueueMatches();
+  const all = await loadQueueMatches(db);
   const target = all.find((candidate) => candidate.id === matchId);
   const station = target ? stationNameOf(target) : null;
   const atStation = station
@@ -143,7 +143,7 @@ async function bumpMatch(formData: FormData): Promise<QueueActionState> {
     targetType: 'match',
     targetId: matchId,
     after: { queuePosition: position, station },
-  });
+  }, db);
 
   revalidate();
   return { error: null, notice: 'Bumped to the front of its station.' };
@@ -155,14 +155,15 @@ async function clearBumps(formData: FormData): Promise<QueueActionState> {
   if (!isAdmin(identity)) return fail('Admin only.');
 
   const station = String(formData.get('station') ?? '');
-  const all = await loadQueueMatches();
+  const db = getDb();
+  const all = await loadQueueMatches(db);
   const ids = all
     .filter((match) => stationNameOf(match) === station && match.queuePosition !== null)
     .map((match) => match.id);
 
   if (ids.length === 0) return fail('Nothing is bumped at that station.');
 
-  await getDb()
+  await db
     .update(matches)
     .set({ queuePosition: null })
     .where(and(inArray(matches.id, ids)));
@@ -173,7 +174,7 @@ async function clearBumps(formData: FormData): Promise<QueueActionState> {
     targetType: 'station',
     targetId: station,
     after: { cleared: ids.length },
-  });
+  }, db);
 
   revalidate();
   return { error: null, notice: 'Back to the derived order.' };

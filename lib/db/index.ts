@@ -46,16 +46,45 @@ function onWorkers(): boolean {
   return process.env.WORKERS_RUNTIME === '1';
 }
 
+/*
+ * Every handle is a connection on Workers, and they are not free there twice
+ * over: each one is a TCP and TLS handshake to the pooler before its first
+ * query, and an invocation may hold only six connections open at once — a
+ * seventh waits, and if the six are idle the runtime cancels one to make room.
+ * A pool keeps its socket open after the query, so "idle" is the normal state
+ * of every handle a request has finished with.
+ *
+ * So a request should open as few handles as it can: take one with getDb()
+ * and pass it to the loaders it calls (they all accept one) rather than
+ * letting each open its own. Never pass a handle into something awaited
+ * INSIDE that handle's own transaction callback — with one connection the
+ * inner query waits for the transaction, which is waiting for it.
+ */
 function workersDb() {
-  return drizzle(new Pool({ connectionString: databaseUrl(), max: 1 }), { schema });
+  return drizzle(watch(new Pool({ connectionString: databaseUrl(), max: 1 })), { schema });
+}
+
+/**
+ * An idle client can still fail — the database restarts, the network drops, a
+ * Worker has its connection cancelled — and pg reports that on the pool. With
+ * nobody listening, Node treats an 'error' event as an uncaught exception,
+ * which on the container host takes the whole process down over a connection
+ * nothing was using. The pool has already discarded the client; all that is
+ * left to do is say so.
+ */
+function watch(created: Pool): Pool {
+  created.on('error', (error) => {
+    console.error('an idle database connection was dropped', error.message);
+  });
+  return created;
 }
 
 function getPool(): Pool {
   if (process.env.NODE_ENV === 'production') {
-    pool ??= new Pool({ connectionString: databaseUrl() });
+    pool ??= watch(new Pool({ connectionString: databaseUrl() }));
     return pool;
   }
-  globalThis.__kflessPool ??= new Pool({ connectionString: databaseUrl() });
+  globalThis.__kflessPool ??= watch(new Pool({ connectionString: databaseUrl() }));
   return globalThis.__kflessPool;
 }
 
@@ -63,5 +92,8 @@ export function getDb() {
   if (onWorkers()) return workersDb();
   return drizzle(getPool(), { schema });
 }
+
+/** A database handle, for functions that take one rather than opening their own. */
+export type Db = ReturnType<typeof getDb>;
 
 export { schema };

@@ -133,7 +133,7 @@ export async function saveLineup(
     targetId: entryId,
     before: { playerIds: entry.playerIds ?? [] },
     after: { playerIds: chosen },
-  });
+  }, db);
 
   revalidatePath(`/games/${entry.gameId}/lineup`);
   revalidatePath(`/games/${entry.gameId}`);

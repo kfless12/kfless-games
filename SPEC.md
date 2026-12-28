@@ -406,6 +406,14 @@ otherwise say how to rank co-eliminated entries; this is the rule.
   one of the two is filled in (a blank would count as zero). Level scores with a
   winner named are accepted. Brackets do not check scores; they only display
   them.
+- **The table is computed from the match rows** — who is in each stored match —
+  and never by regenerating the pairings. It used to re-run the generator over
+  an unordered read of the entries and match the output to the stored matches
+  by round and slot, which is only right while the entries come back in the
+  order they were generated in. Any update to an entry row moves it (saving a
+  lineup is one), and after that every regenerated pairing named two entries
+  that had not played each other: a 3–0, 2–1, 1–2, 0–3 round robin paid
+  50, 50, 0, 0.
 - Placement = standings order. It is recorded so a round robin can say who won
   it, and so §6.5's 1st- and 2nd-place tie-breakers keep working across formats.
 - **Points do not come from placement.** A round robin pays `points_per_win` for
@@ -563,6 +571,13 @@ rename the team afterwards.
 - Because assignment is optional, captains keep their rights unconditionally. An entry with nobody assigned behaves exactly as it did before, and can never become a match nobody is able to score.
 - Every submission records the submitter in `audit_log`.
 - **Every completed match is editable.** Tap it, change the result, save.
+- **An edit that changes only the scores undoes nothing.** Nobody moved, so no
+  later match depended on the number. Only an edit that changes the winner
+  takes the old result back, and that is recursive like undo — the wrong entry
+  went through, so what it then played is void. The edit form says so before
+  the button, and afterwards says how many later matches were cleared. Sending
+  a score correction through the same undo wiped the rest of a finished
+  bracket to add the cups to a round-one match.
 - **A refused submission changes nothing.** If an edit is turned down — an entry
   that is not in the match, scores that contradict the winner — the result that
   was already there stands, along with everything downstream of it.
@@ -580,7 +595,17 @@ rename the team afterwards.
   match has moved on since — the other captain reported it, or somebody changed
   or undid the result — it is refused with a message to look again, rather than
   applied on top. Two people may report one match, so this is the difference
-  between a correction and a collision.
+  between a correction and a collision. The check is made on the match as it is
+  with the game locked, not on a copy read before the lock — two reports sent
+  at the same moment must not both see "no result yet".
+- **The reply to an old send must not clear a newer one.** If somebody saves
+  again while the first save is still on its way, the queue holds the newer
+  answer. When the first request lands it is taken off the queue by itself;
+  the newer one is still sent.
+- **What the server said stays on the card until it is dismissed**, wherever
+  the card ends up. An undo moves a match from "results" to "play now", and
+  "undone, along with 3 matches that depended on it" used to go with the card
+  it had been drawn on.
 
 ---
 
@@ -729,6 +754,17 @@ Detailed styling is deferred; the following are structural requirements.
   ones.
 - **Editing and undo sit behind one button** on a finished match, rather than as
   two full-size buttons on every result. Undo keeps its own confirmation (§8).
+- **A refused save keeps what was typed.** A form posted straight to a server
+  action is cleared by React once the action has run, and that includes the
+  action answering with an error — so a photo the server turned down emptied
+  the whole profile card, and a typo in a new game's points emptied the game
+  form. The forms people type into are submitted by hand instead
+  (`app/keep-form.ts`). "Add a game" still clears after a game is actually
+  added.
+- **A question is withdrawn when what it asked about changes.** The draft's
+  "draft Sam to Team One with pick 4?" is tied to the pick it was asked on; if
+  the clock moves while it is open it goes away, rather than turning into a
+  live "to Team Two with pick 5?".
 
 ---
 
@@ -882,6 +918,21 @@ change that breaks one is a bug even if `npm test` is green.
    therefore builds a fresh single-connection pool per `getDb()` when
    `WORKERS_RUNTIME=1`, and lets `pg` open the socket lazily on the first
    query. The container keeps the module-level pool. Both branches stay.
+   **Take one handle per request and pass it down.** Every handle is a
+   connection: a TCP and TLS handshake before its first query, kept open after
+   it. Cloudflare also limits how many connections one invocation may have
+   open at once — six, TCP sockets included — and makes the next one wait. With
+   each helper opening its own, the dashboard used six per poll and eight
+   during a live draft, and a profile save with a photo used seven. So a page
+   or an action calls `getDb()` once and hands it to whatever it calls; the
+   loaders, `recordAudit` and the upload helpers all take one. The dashboard
+   now uses two.
+
+   The one thing never to do with a shared handle: await something that uses
+   it from **inside that handle's own transaction callback**. On Workers the
+   pool holds one connection, the transaction has it, and the inner query
+   waits for the transaction that is waiting for it. It does not show up
+   locally on the container path, where the pool holds ten.
 2. **`DATABASE_URL` on the Worker is a pooling endpoint.** Connection reuse has
    to happen on the Postgres side, because of rule 1. Transaction-mode pooling
    is fine *as long as every row lock is taken inside a transaction*, so it

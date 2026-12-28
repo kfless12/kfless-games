@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 
-import { getDb } from '@/lib/db';
+import { type Db, getDb } from '@/lib/db';
 import { entries, games, matchParticipants, matches, players, teams } from '@/lib/db/schema';
 import { fullEntryLabel, shortEntryLabel } from '@/lib/entries';
 import type { MatchStatus, QueueMatch } from '@/lib/queue';
@@ -11,8 +11,7 @@ import type { MatchStatus, QueueMatch } from '@/lib/queue';
  * Everything the queue does with this is derived in lib/queue.ts, so this is the
  * only database work behind the dashboard and the queue page.
  */
-export async function loadQueueMatches(): Promise<QueueMatch[]> {
-  const db = getDb();
+export async function loadQueueMatches(db: Db = getDb()): Promise<QueueMatch[]> {
 
   const rows = await db
     .select({

@@ -216,12 +216,13 @@ export async function reopenGame(
   const gameId = String(formData.get('gameId') ?? '');
   if (!isUuid(gameId)) return fail('Missing game.');
 
-  await getDb()
+  const db = getDb();
+  await db
     .update(games)
     .set({ status: 'ACTIVE', updatedAt: new Date() })
     .where(eq(games.id, gameId));
 
-  await recordAudit({ actor: identity, action: 'game.reopen', targetType: 'game', targetId: gameId });
+  await recordAudit({ actor: identity, action: 'game.reopen', targetType: 'game', targetId: gameId }, db);
 
   revalidate(gameId);
   return { error: null, notice: 'Reopened. Re-mark it complete to rescore.' };
@@ -253,7 +254,7 @@ export async function setStandingsOverride(
       action: 'standings.override_clear',
       targetType: 'team',
       targetId: teamId,
-    });
+    }, db);
     revalidate();
     return { error: null, notice: 'Override removed.' };
   }
@@ -277,7 +278,7 @@ export async function setStandingsOverride(
     targetType: 'team',
     targetId: teamId,
     after: { priority, reason },
-  });
+  }, db);
 
   revalidate();
   return { error: null, notice: 'Override saved.' };

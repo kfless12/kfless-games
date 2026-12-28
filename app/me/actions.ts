@@ -51,7 +51,7 @@ export async function saveProfile(
 
   const photo = formData.get('photo');
   if (photo instanceof File && photo.size > 0) {
-    const stored = await storeImage(photo, actor.personId);
+    const stored = await storeImage(photo, actor.personId, db);
     if (!stored.ok) return { error: stored.error, notice: null };
     replacedPhoto = before.photoUrl;
     photoUrl = stored.url;
@@ -62,7 +62,7 @@ export async function saveProfile(
     .set({ ...parsed.values, photoUrl, updatedAt: new Date() })
     .where(eq(players.id, playerId));
 
-  if (replacedPhoto) await deleteImageByUrl(replacedPhoto);
+  if (replacedPhoto) await deleteImageByUrl(replacedPhoto, db);
 
   await recordAudit({
     actor,
@@ -70,7 +70,7 @@ export async function saveProfile(
     targetType: 'player',
     targetId: playerId,
     after: { photoChanged: Boolean(replacedPhoto || photoUrl !== before.photoUrl) },
-  });
+  }, db);
 
   revalidatePath('/me');
   revalidatePath('/admin');
@@ -111,7 +111,7 @@ export async function saveTeam(_previous: SaveState, formData: FormData): Promis
 
   const logo = formData.get('logo');
   if (logo instanceof File && logo.size > 0) {
-    const stored = await storeImage(logo, identity.personId);
+    const stored = await storeImage(logo, identity.personId, db);
     if (!stored.ok) return { error: stored.error, notice: null };
     replacedLogo = team.logoUrl;
     logoUrl = stored.url;
@@ -122,7 +122,7 @@ export async function saveTeam(_previous: SaveState, formData: FormData): Promis
     .set({ name, motto, logoUrl, updatedAt: new Date() })
     .where(eq(teams.id, teamId));
 
-  if (replacedLogo) await deleteImageByUrl(replacedLogo);
+  if (replacedLogo) await deleteImageByUrl(replacedLogo, db);
 
   await recordAudit({
     actor: identity,
@@ -131,7 +131,7 @@ export async function saveTeam(_previous: SaveState, formData: FormData): Promis
     targetId: teamId,
     before: { name: team.name, motto: team.motto, logoUrl: team.logoUrl },
     after: { name, motto, logoUrl },
-  });
+  }, db);
 
   revalidatePath('/me');
   revalidatePath('/');

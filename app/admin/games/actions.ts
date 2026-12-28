@@ -1,6 +1,6 @@
 'use server';
 
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { recordAudit } from '@/lib/audit';
@@ -43,18 +43,22 @@ export async function createGame(
   const parsed = parseGameForm(formData);
   if (!parsed.ok) return fail(parsed.errors.join(' '));
 
-  const [created] = await getDb()
+  const db = getDb();
+  const [created] = await db
     .insert(games)
     .values({ ...parsed.game, status: 'DRAFT' })
     .returning({ id: games.id, name: games.name });
 
-  await recordAudit({
-    actor,
-    action: 'game.create',
-    targetType: 'game',
-    targetId: created.id,
-    after: { ...parsed.game },
-  });
+  await recordAudit(
+    {
+      actor,
+      action: 'game.create',
+      targetType: 'game',
+      targetId: created.id,
+      after: { ...parsed.game },
+    },
+    db,
+  );
 
   revalidate();
   return {
@@ -81,30 +85,55 @@ export async function updateGame(
   const [before] = await db.select().from(games).where(eq(games.id, gameId)).limit(1);
   if (!before) return fail('That game no longer exists.');
 
-  await db
-    .update(games)
-    .set({ ...parsed.game, updatedAt: new Date() })
-    .where(eq(games.id, gameId));
+  /*
+   * The queue reads the station off each match, not off the game, so a game
+   * that has already been scheduled has to take its matches with it — and in
+   * the same transaction as the game itself. Done as two separate statements,
+   * a request that died between them left the game saying "Garage" and its
+   * matches still at "Patio", and saving again moved nothing, because by then
+   * the game's station had not "changed".
+   *
+   * Every match is moved whenever the game is saved, not only when the station
+   * differs from before: it is the same cheap statement, and it puts right any
+   * match that is out of step for whatever reason.
+   */
+  const matchesAtOldStation = await db.transaction(async (tx) => {
+    await tx
+      .update(games)
+      .set({ ...parsed.game, updatedAt: new Date() })
+      .where(eq(games.id, gameId));
 
-  await recordAudit({
-    actor,
-    action: 'game.update',
-    targetType: 'game',
-    targetId: gameId,
-    before: {
-      name: before.name,
-      format: before.format,
-      entriesPerTeam: before.entriesPerTeam,
-      pointsMatrix: before.pointsMatrix,
-      station: before.station,
-    },
-    after: { ...parsed.game },
+    const out = await tx
+      .select({ id: matches.id })
+      .from(matches)
+      .where(
+        and(
+          eq(matches.gameId, gameId),
+          sql`${matches.station} is distinct from ${parsed.game.station}`,
+        ),
+      );
+    if (out.length > 0) await restationMatches(gameId, parsed.game.station, tx);
+    return out.length;
   });
+  const matchesMoved = matchesAtOldStation;
 
-  // The queue reads the station off each match, not off the game, so a game
-  // that has already been scheduled has to take its matches with it.
-  const stationChanged = (before.station ?? null) !== (parsed.game.station ?? null);
-  const matchesMoved = stationChanged ? await restationMatches(gameId, parsed.game.station) : 0;
+  await recordAudit(
+    {
+      actor,
+      action: 'game.update',
+      targetType: 'game',
+      targetId: gameId,
+      before: {
+        name: before.name,
+        format: before.format,
+        entriesPerTeam: before.entriesPerTeam,
+        pointsMatrix: before.pointsMatrix,
+        station: before.station,
+      },
+      after: { ...parsed.game, matchesMoved: matchesMoved || undefined },
+    },
+    db,
+  );
 
   // Changing the format or entry count invalidates a generated bracket.
   const shapeChanged =
@@ -255,19 +284,22 @@ export async function deleteGame(
     }
   }
 
-  await recordAudit({
-    actor,
-    action: 'game.delete',
-    targetType: 'game',
-    targetId: gameId,
-    before: {
-      name: game.name,
-      format: game.format,
-      status: game.status,
-      matchesDeleted: counts.total,
-      resultsDeleted: counts.played,
+  await recordAudit(
+    {
+      actor,
+      action: 'game.delete',
+      targetType: 'game',
+      targetId: gameId,
+      before: {
+        name: game.name,
+        format: game.format,
+        status: game.status,
+        matchesDeleted: counts.total,
+        resultsDeleted: counts.played,
+      },
     },
-  });
+    db,
+  );
 
   await db.delete(games).where(eq(games.id, gameId));
 

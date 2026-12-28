@@ -165,10 +165,10 @@ export async function makePick(
       teamName: outcome.team.name,
       playerName: outcome.player.fullName,
     },
-  });
+  }, db);
 
   if (outcome.nowComplete) {
-    await recordAudit({ actor: identity, action: 'draft.complete', targetType: 'event' });
+    await recordAudit({ actor: identity, action: 'draft.complete', targetType: 'event' }, db);
   }
 
   revalidateDraft();
@@ -254,7 +254,7 @@ export async function undoLastPick(
       playerName: outcome.last.fullName,
     },
     after: { pickNumber: null, teamId: null, reopenedDraft: outcome.reopened },
-  });
+  }, db);
 
   revalidateDraft();
   return {
@@ -313,7 +313,7 @@ export async function setDraftStatus(
     targetType: 'event',
     before: { draftStatus: outcome.from },
     after: { draftStatus: outcome.to },
-  });
+  }, db);
 
   revalidateDraft();
   return { error: null, notice: `Draft is now ${outcome.to.toLowerCase().replace('_', ' ')}.` };
@@ -328,7 +328,8 @@ export async function setDraftPaused(
 
   const paused = String(formData.get('paused') ?? '') === 'true';
 
-  await getDb()
+  const db = getDb();
+  await db
     .update(eventState)
     .set({ draftPaused: paused, updatedAt: new Date() })
     .where(eq(eventState.id, 1));
@@ -337,7 +338,7 @@ export async function setDraftPaused(
     actor: identity,
     action: paused ? 'draft.pause' : 'draft.resume',
     targetType: 'event',
-  });
+  }, db);
 
   revalidateDraft();
   return { error: null, notice: paused ? 'Draft paused.' : 'Draft resumed.' };
@@ -440,7 +441,7 @@ export async function setDraftOrder(
       targetType: 'event',
       before: { order: outcome.before },
       after: { order: outcome.after },
-    });
+    }, db);
   }
 
   revalidateDraft();

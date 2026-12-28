@@ -154,7 +154,7 @@ export async function savePlayerIdentity(
     targetId: playerId,
     before,
     after: parsed.values,
-  });
+  }, db);
 
   revalidatePath('/admin');
   revalidatePath(`/admin/players/${playerId}`);

@@ -1,6 +1,6 @@
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 
-import { getDb } from '@/lib/db';
+import { type Db, getDb } from '@/lib/db';
 import { eventState, players, teams } from '@/lib/db/schema';
 import {
   currentSlot,
@@ -103,8 +103,7 @@ function toDraftPlayer(row: PlayerRow): DraftPlayer {
 }
 
 /** Reads or creates the single event_state row. */
-export async function readEventState() {
-  const db = getDb();
+export async function readEventState(db: Db = getDb()) {
   const [existing] = await db.select().from(eventState).where(eq(eventState.id, 1)).limit(1);
   if (existing) return existing;
 
@@ -115,11 +114,9 @@ export async function readEventState() {
   return again;
 }
 
-export async function loadDraftState(): Promise<DraftState> {
-  const db = getDb();
-
+export async function loadDraftState(db: Db = getDb()): Promise<DraftState> {
   const [state, allPlayers, allTeams] = await Promise.all([
-    readEventState(),
+    readEventState(db),
     db.select().from(players).orderBy(asc(players.fullName)),
     db
       .select({

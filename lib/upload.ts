@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 
-import { getDb } from '@/lib/db';
+import { type Db, getDb } from '@/lib/db';
 import { images, players, teams } from '@/lib/db/schema';
 import { checkImage, describeRejection } from '@/lib/images';
 
@@ -29,7 +29,11 @@ export function imageIdFromUrl(url: string | null): string | null {
   return match ? match[1] : null;
 }
 
-export async function storeImage(file: File, uploadedBy: string): Promise<StoredImage> {
+export async function storeImage(
+  file: File,
+  uploadedBy: string,
+  db: Db = getDb(),
+): Promise<StoredImage> {
   if (file.size === 0) return { ok: false, error: 'No file was chosen.' };
 
   // Guard before buffering the whole thing into memory.
@@ -41,7 +45,7 @@ export async function storeImage(file: File, uploadedBy: string): Promise<Stored
   const check = checkImage(bytes);
   if (!check.ok) return { ok: false, error: describeRejection(check.reason) };
 
-  const [row] = await getDb()
+  const [row] = await db
     .insert(images)
     .values({
       mimeType: check.info.mimeType,
@@ -61,12 +65,11 @@ export async function storeImage(file: File, uploadedBy: string): Promise<Stored
  * replacement lands, so a swapped photo does not leave bytes behind.
  * Best-effort: a failure here must not fail the profile save.
  */
-export async function deleteImageByUrl(url: string | null): Promise<void> {
+export async function deleteImageByUrl(url: string | null, db: Db = getDb()): Promise<void> {
   const id = imageIdFromUrl(url);
   if (!id) return;
 
   // Never delete something another row still points at.
-  const db = getDb();
   try {
     const stillUsedByPlayer = await db
       .select({ id: players.id })

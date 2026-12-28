@@ -1,4 +1,4 @@
-import { getDb } from '@/lib/db';
+import { type Db, getDb } from '@/lib/db';
 import { auditLog } from '@/lib/db/schema';
 import type { Identity } from '@/lib/auth';
 
@@ -13,16 +13,24 @@ import type { Identity } from '@/lib/auth';
  * a score submission because the audit insert failed is worse. Failures are
  * logged to stderr.
  */
-export async function recordAudit(input: {
-  actor: Identity | null;
-  action: string;
-  targetType?: string;
-  targetId?: string;
-  before?: unknown;
-  after?: unknown;
-}): Promise<void> {
+export async function recordAudit(
+  input: {
+    actor: Identity | null;
+    action: string;
+    targetType?: string;
+    targetId?: string;
+    before?: unknown;
+    after?: unknown;
+  },
+  /**
+   * The caller's handle, when it has one, so the audit row does not cost a
+   * connection of its own (lib/db/index.ts). Never from inside that handle's
+   * own transaction callback.
+   */
+  db?: Db,
+): Promise<void> {
   try {
-    await getDb()
+    await (db ?? getDb())
       .insert(auditLog)
       .values({
         actorPersonId: input.actor?.personId ?? null,

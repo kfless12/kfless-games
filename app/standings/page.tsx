@@ -25,9 +25,10 @@ export default async function StandingsPage() {
 
   const db = getDb();
 
+  // One handle for all three reads — see lib/db/index.ts.
   const [scoring, headToHead, overrides] = await Promise.all([
-    loadScoringData(),
-    loadHeadToHead(),
+    loadScoringData(db),
+    loadHeadToHead(db),
     db.select().from(standingsOverrides),
   ]);
 

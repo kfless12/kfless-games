@@ -263,7 +263,7 @@ export default async function GamePage({
   // The optional time or count from the heat (§6.4), to show beside a placing.
   const rawScoreByEntry = new Map(ffaEntries.map((entry) => [entry.entryId, entry.rawScore]));
 
-  const rr = game.format === 'ROUND_ROBIN' ? await roundRobinStandings(id) : null;
+  const rr = game.format === 'ROUND_ROBIN' ? await roundRobinStandings(id, db) : null;
 
   /*
    * SPEC.md §6.3 tie-breaker 3. The engine reports the groups it could not

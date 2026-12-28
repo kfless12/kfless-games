@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 
-import { getDb } from '@/lib/db';
+import { type Db, getDb } from '@/lib/db';
 import { entries, games, matchParticipants, matches, teams } from '@/lib/db/schema';
 
 import { generateBracket, type BracketKind, type GeneratedMatch } from './bracket';
@@ -22,7 +22,6 @@ export type ScheduleOutcome =
   | { ok: true; entryCount: number; matchCount: number; warnings: string[] }
   | { ok: false; error: string };
 
-type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 const KIND_BY_FORMAT: Record<string, BracketKind | null> = {
@@ -272,8 +271,12 @@ async function writeFfa(
  * played. Stations are per game here (SPEC.md §7.1: "the games assigned to
  * it"), so every match moves, including finished ones.
  */
-export async function restationMatches(gameId: string, station: string | null): Promise<number> {
-  const moved = await getDb()
+export async function restationMatches(
+  gameId: string,
+  station: string | null,
+  db: Db | Tx = getDb(),
+): Promise<number> {
+  const moved = await db
     .update(matches)
     .set({ station })
     .where(eq(matches.gameId, gameId))

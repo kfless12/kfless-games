@@ -39,14 +39,22 @@ export const dynamic = 'force-dynamic';
  */
 export default async function Dashboard() {
   const identity = await requireIdentity();
+
+  /*
+   * One handle for the whole page, passed to every loader. On Workers a handle
+   * is a connection (lib/db/index.ts), and this page is the one seventeen
+   * phones ask for every ten seconds: with each loader opening its own it made
+   * six, and eight while a draft was live — more than an invocation may hold
+   * open at once.
+   */
   const db = getDb();
 
   const [queueMatches, scoring, headToHead, overrides, eventState, meRows] = await Promise.all([
-    loadQueueMatches(),
-    loadScoringData(),
-    loadHeadToHead(),
+    loadQueueMatches(db),
+    loadScoringData(db),
+    loadHeadToHead(db),
     db.select().from(standingsOverrides),
-    readEventState(),
+    readEventState(db),
     db
       .select({
         fullName: players.fullName,
@@ -93,7 +101,7 @@ export default async function Dashboard() {
    * event_state row above is all this takes.
    */
   const draftStatus = eventState?.draftStatus ?? 'NOT_STARTED';
-  const draft = draftStatus === 'LIVE' ? await loadDraftState() : null;
+  const draft = draftStatus === 'LIVE' ? await loadDraftState(db) : null;
   const myPick =
     draft !== null && !draft.paused && draft.onTheClock?.team.captainId === identity.personId;
 

@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Identity } from '@/lib/auth';
-import { getDb } from '@/lib/db';
+import { type Db, getDb } from '@/lib/db';
 import { entries, gameResults, games, matchParticipants, matches, teams } from '@/lib/db/schema';
 import { validateFfaPlacements } from '@/lib/engine/ffa';
 import {
@@ -35,7 +35,6 @@ import {
 
 export type SubmitOutcome = { ok: true; notice: string } | { ok: false; error: string };
 
-type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Anything that can run a read: the pooled client, or a transaction on it. */
 type Reader = Db | Tx;
@@ -746,10 +745,9 @@ export async function roundRobinStandings(gameId: string, db: Db = getDb()) {
 }
 
 /** Head-to-head records between teams from round-robin games, for SPEC.md §6.5. */
-export async function loadHeadToHead(): Promise<
-  { teamA: string; teamB: string; winsA: number; winsB: number }[]
-> {
-  const db = getDb();
+export async function loadHeadToHead(
+  db: Db = getDb(),
+): Promise<{ teamA: string; teamB: string; winsA: number; winsB: number }[]> {
 
   const rows = await db
     .select({
@@ -795,8 +793,7 @@ export async function loadHeadToHead(): Promise<
 }
 
 /** Everything the leaderboard needs. SPEC.md §6.5, computed at read time. */
-export async function loadScoringData() {
-  const db = getDb();
+export async function loadScoringData(db: Db = getDb()) {
 
   const [allTeams, allGames, allEntries, allResults] = await Promise.all([
     db
