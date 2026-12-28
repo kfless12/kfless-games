@@ -3,10 +3,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { PlayerCard } from '@/app/player-card';
+import { RealityCard } from '@/app/reality-card';
 import { PageHeader } from '@/app/ui';
 import { isAdmin, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { players, teams } from '@/lib/db/schema';
+import { overallRating } from '@/lib/profile';
+import { loadPlayerRecords } from '@/lib/records-db';
 import { isUuid } from '@/lib/uuid';
 
 export const dynamic = 'force-dynamic';
@@ -26,13 +29,15 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const db = getDb();
   const identity = await requireIdentity();
 
-  const [rows] = await Promise.all([
+  // One handle for both reads — lib/db/index.ts.
+  const [rows, records] = await Promise.all([
     db
       .select({ player: players, team: teams })
       .from(players)
       .leftJoin(teams, eq(teams.id, players.teamId))
       .where(eq(players.id, id))
       .limit(1),
+    loadPlayerRecords(db),
   ]);
 
   const row = rows[0];
@@ -53,6 +58,8 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       />
 
       <PlayerCard player={row.player} team={row.team} />
+
+      <RealityCard record={records.get(row.player.id)} overall={overallRating(row.player)} />
 
       {isMe && (
         <Link href="/me?edit=1" className="btn btn-primary w-full">

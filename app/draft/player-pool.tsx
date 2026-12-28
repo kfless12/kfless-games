@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useActionState, useMemo, useState } from 'react';
 
 import type { DraftPlayer } from '@/lib/draft-state';
-import { RATING_FIELDS } from '@/lib/profile';
+import { overallRating, RATING_FIELDS } from '@/lib/profile';
 
 import { makePick } from './actions';
 import { type DraftActionState, emptyDraftState } from './state';
@@ -12,11 +12,7 @@ import { type DraftActionState, emptyDraftState } from './state';
 type SortKey = 'name' | 'overall' | (typeof RATING_FIELDS)[number]['key'];
 
 function overall(player: DraftPlayer): number {
-  const values = RATING_FIELDS.map(({ key }) => player.ratings[key]).filter(
-    (v): v is number => typeof v === 'number',
-  );
-  if (values.length === 0) return 0;
-  return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+  return overallRating(player.ratings) ?? 0;
 }
 
 /**

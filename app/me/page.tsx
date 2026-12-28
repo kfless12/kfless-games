@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { PlayerCard } from '@/app/player-card';
+import { RealityCard } from '@/app/reality-card';
 import { canActForTeam, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { players, teams } from '@/lib/db/schema';
-import { RATING_FIELDS, TEXT_FIELDS } from '@/lib/profile';
+import { overallRating, RATING_FIELDS, TEXT_FIELDS } from '@/lib/profile';
+import { loadPlayerRecords } from '@/lib/records-db';
 
 import { ProfileForm, type ProfileFormValues } from './profile-form';
 import { PageHeader, SectionHeading, TeamMark } from '@/app/ui';
@@ -46,6 +48,9 @@ export default async function MePage({
   const [team] = identity.teamId
     ? await db.select().from(teams).where(eq(teams.id, identity.teamId)).limit(1)
     : [];
+
+  // Only the read-only card shows the record; the form has no use for it.
+  const myRecord = editing ? undefined : (await loadPlayerRecords(db)).get(me.id);
 
   const values: ProfileFormValues = {};
   for (const { key } of TEXT_FIELDS) values[key] = me[key];
@@ -134,6 +139,8 @@ export default async function MePage({
 
           {/* The same read-only card everyone else sees at /players/<id>. */}
           <PlayerCard player={me} team={team ?? null} />
+
+          <RealityCard record={myRecord} overall={overallRating(me)} />
 
           {team && (
             <section className="flex flex-col gap-3 border-t-[3px] border-ink pt-6">

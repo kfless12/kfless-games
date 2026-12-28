@@ -7,6 +7,7 @@ import { canActForTeam, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { players, standingsOverrides, teams } from '@/lib/db/schema';
 import { loadHeadToHead, loadScoringData } from '@/lib/engine/submit';
+import { loadPlayerRecords } from '@/lib/records-db';
 import { buildLeaderboard, type ScoringGame } from '@/lib/scoring';
 import { isUuid } from '@/lib/uuid';
 
@@ -27,7 +28,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
   const db = getDb();
   const identity = await requireIdentity();
 
-  const [teamRows, roster, scoring, headToHead, overrides] = await Promise.all([
+  const [teamRows, roster, scoring, headToHead, overrides, records] = await Promise.all([
     db.select().from(teams).where(eq(teams.id, id)).limit(1),
     db
       .select()
@@ -39,6 +40,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
     loadScoringData(db),
     loadHeadToHead(db),
     db.select().from(standingsOverrides),
+    loadPlayerRecords(db),
   ]);
 
   const team = teamRows[0];
@@ -181,6 +183,12 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                     {player.draftPickNumber !== null && !player.isMisterIrrelevant && (
                       <span className="text-sm tabular-nums text-muted">
                         #{player.draftPickNumber}
+                      </span>
+                    )}
+                    {/* Their record so far — lib/records.ts. Nothing before a first match. */}
+                    {records.has(player.id) && (
+                      <span className="text-sm font-bold tabular-nums">
+                        {records.get(player.id)!.wins}&ndash;{records.get(player.id)!.losses}
                       </span>
                     )}
                   </span>

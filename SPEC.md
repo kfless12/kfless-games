@@ -1036,3 +1036,40 @@ dashboard does fewer queries per poll than it did; game pages and the
 standings now poll as well (§7.3), which is more requests while people are on
 them.
 
+---
+
+## 17. Extras
+
+Added after the build, at the organiser's request, for the fun of it. Nothing
+in this section changes how a result is scored. Each one obeys the rules the
+rest of the document sets: derived at read time rather than stored (§2), polled
+rather than pushed (§7.3), signed-in only (§3.4), and inside the host's limits
+(§16.3).
+
+### 17.1 Player records, and "scouting report vs reality"
+
+Every player has a win-loss record, derived from the completed match rows each
+time it is read. Undo a result and the win goes with it.
+
+Who a result belongs to:
+
+- If the captain named players for the entry (§4.4), those players and only
+  those. A beer pong pair that lost does not hand a loss to the pair that did
+  not play.
+- If nobody was named and the game is played by the whole team, everyone on the
+  team.
+- If nobody was named and the team fields several entries, nobody. The app
+  does not know who played, and guessing would hand out records at random.
+
+Byes, free-for-all heats and matches with no winner recorded count for nothing.
+
+A player's card sets the record beside the number they gave themselves: the
+mean of their eight ratings against the percentage of matches they have won,
+both on a 0-100 scale. From three matches on, a gap of 25 or more either way
+earns a label — **Oversold** or **Sandbagger** — and anything closer is **As
+advertised**. The record is also on each roster row of the team page. Nothing
+is shown before a first decided match.
+
+This reads the ratings; it is not read by anything. §4.1 stands: scouting
+ratings never feed scoring, seeding or matchmaking.
+

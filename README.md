@@ -769,6 +769,26 @@ functions, so both are unit tested rather than only reachable through a request.
 `app/draft/actions.ts` re-checks every rule server-side — SPEC.md §5.2 is
 explicit that the UI is not the control.
 
+## Extras
+
+Added after the build for the fun of it — SPEC.md §17. None of them changes how
+a result is scored.
+
+### Records, and scouting report vs reality
+
+Each player's win-loss record is worked out from the finished matches every
+time a page asks, so an undone result takes its win back. A result goes to the
+players named in the entry; in a whole-team game, to everyone on the team; and
+to nobody when a team fields several entries and no lineup was set
+(`lib/records.ts`).
+
+A player's card shows the record next to the average of the ratings they gave
+themselves, and from three matches on calls it **Oversold**, **Sandbagger** or
+**As advertised**. Team pages show each player's record on the roster.
+
+It reads the ratings and feeds nothing — they still never touch scoring,
+seeding or matchmaking.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from

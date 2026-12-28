@@ -34,6 +34,18 @@ export type TextKey = (typeof TEXT_FIELDS)[number]['key'];
 export const RATING_MIN = 1;
 export const RATING_MAX = 100;
 
+/**
+ * One number for a card: the mean of the ratings that were filled in, rounded.
+ * Null when none were. Decorative, like the ratings it is made of.
+ */
+export function overallRating(ratings: Record<string, unknown>): number | null {
+  const values = RATING_FIELDS.map(({ key }) => ratings[key]).filter(
+    (value): value is number => typeof value === 'number',
+  );
+  if (values.length === 0) return null;
+  return Math.round(values.reduce((total, value) => total + value, 0) / values.length);
+}
+
 export type ProfileValues = {
   nickname: string | null;
   height: string | null;
