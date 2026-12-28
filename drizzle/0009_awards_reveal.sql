@@ -1,0 +1,1 @@
+ALTER TABLE "event_state" ADD COLUMN "awards_revealed_at" timestamp with time zone;

@@ -579,6 +579,13 @@ export const eventState = pgTable(
     announcement: text('announcement'),
     announcementAt: timestamp('announcement_at', { withTimezone: true }),
 
+    /*
+     * When the admin showed everyone the awards — SPEC.md §17.6. Null until
+     * then, and null again if they are hidden. Only the switch is stored; the
+     * awards themselves are derived from results on every read.
+     */
+    awardsRevealedAt: timestamp('awards_revealed_at', { withTimezone: true }),
+
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

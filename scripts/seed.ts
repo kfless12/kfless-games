@@ -205,6 +205,7 @@ async function main() {
             draftPaused: false,
             announcement: null,
             announcementAt: null,
+            awardsRevealedAt: null,
             updatedAt: new Date(),
           },
         });

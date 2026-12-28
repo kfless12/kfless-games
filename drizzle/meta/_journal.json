@@ -64,6 +64,13 @@
       "when": 1798474097763,
       "tag": "0008_announcement",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798474620661,
+      "tag": "0009_awards_reveal",
+      "breakpoints": true
     }
   ]
 }

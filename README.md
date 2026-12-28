@@ -824,6 +824,19 @@ with any link or code first; then leave it. It refreshes itself every 15
 seconds, hides the bottom nav, and asks the browser to keep the screen awake
 (where the browser will not, turn off auto-lock on the device instead).
 
+### Awards night
+
+`/awards` is the podium and a set of awards worked out from the real results:
+MVP, steal and bust of the draft, how Mister Irrelevant got on, the most
+oversold card and the biggest sandbagger, the biggest blowout and the closest
+call. The rules are in SPEC.md §17.6 and `lib/awards.ts`, ties included.
+
+Nobody but the admin can see it until the admin taps **Reveal to everyone** —
+before that the page says "not yet" and loads no results. Read them out, tap,
+and every phone gets them; **Hide the awards again** takes them back. Nothing
+is stored but that switch (migration `0009`), so fixing a result fixes the
+awards.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from
@@ -910,7 +923,7 @@ just `npm run cf:deploy`.
 `npm run db:migrate` is safe to run every time — it applies only what the
 database has not had yet. Run it before every deploy that follows a `git pull`:
 one command applies whatever is new (`0007` the pick-order constraint, `0008`
-the announcement, and anything after).
+the announcement, `0009` the awards switch, and anything after).
 
 ### Getting in as admin once it is deployed
 

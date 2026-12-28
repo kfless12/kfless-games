@@ -108,6 +108,9 @@ export default async function AdminPage() {
         <Link href="/tv" className="btn">
           Big screen
         </Link>
+        <Link href="/awards" className="btn">
+          Awards
+        </Link>
       </nav>
 
       <AnnouncementForm current={eventState?.announcement ?? null} />

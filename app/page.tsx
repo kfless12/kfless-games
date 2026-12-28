@@ -132,6 +132,16 @@ export default async function Dashboard() {
         now={now}
       />
 
+      {eventState?.awardsRevealedAt && (
+        <Link href="/awards" className="card-hot flex items-center justify-between gap-3">
+          <span className="min-w-0">
+            <span className="eyebrow block">Closing ceremony</span>
+            <span className="block text-lg font-black leading-tight">The awards are in</span>
+          </span>
+          <span className="btn btn-primary shrink-0">See them</span>
+        </Link>
+      )}
+
       {draft && myPick && draft.onTheClock && (
         <section role="alert" className="card-shout foam-edge mt-3">
           <p className="display text-[2.4rem] text-amber-bright">Your pick</p>

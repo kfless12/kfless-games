@@ -1148,3 +1148,36 @@ next at each station, the last few results, and the announcement.
 
 Standings and the admin console link to it.
 
+### 17.6 Awards night
+
+`/awards` is the closing ceremony on one page, laid out to be screenshotted:
+the champions with their logo, points and roster, the other three placings,
+and the awards below.
+
+**Hidden until the admin reveals it.** Until then everyone but the admin gets a
+"not yet" page, and that page reads no results at all — there is nothing in it
+to find. The admin sees a preview and a **Reveal to everyone** button; once
+tapped, the page changes on every phone by itself and the dashboard says "The
+awards are in". **Hide the awards again** is the undo. The switch is one
+timestamp on `event_state` (migration `0009`), admin-only in the action,
+audited, and cleared by a roster reset.
+
+The awards themselves are never stored. They are derived from results, the
+draft order and the self-reported ratings each time the page is read, so
+correcting a result corrects them. Each rule is one a person could apply with a
+pencil:
+
+| Award | Who |
+| --- | --- |
+| Most valuable player | Most match wins; level on wins, fewer losses. Identical records share it. |
+| Steal of the draft | Picked in the second half of the draft (picks 7-13), at least three matches, won at least half. Best win percentage, then most wins, then the later pick. |
+| Bust of the draft | Picked in the first half (picks 1-6), at least three matches, won fewer than half. Worst win percentage, then most losses, then the earlier pick. |
+| Mister Irrelevant | Always mentioned (§1.1). "Mister Irrelevant's revenge" if the last pick won at least half their matches. |
+| Most oversold / Biggest sandbagger | The widest gap each way between the card's overall rating and the win percentage, among those §17.1 labels Oversold or Sandbagger. |
+| Biggest blowout / Closest call | The widest and the narrowest margin among matches somebody entered scores for; the more recent of two equal ones. No "closest" when there is only one margin to speak of. |
+
+Records are §17.1's. An award with nobody qualifying is simply not shown. While
+any game is unscored the page says the results are not final.
+
+None of this is an input to anything. It reads the ratings; §4.1 stands.
+

@@ -324,11 +324,60 @@ body {
   .with-nav {
     padding-bottom: 5.5rem;
   }
+
+  /*
+   * Awards night — SPEC.md §17.6. A few scraps of paper falling once behind
+   * the champions. Decoration only: it sits under the text, takes no taps, and
+   * is switched off below for anyone who has asked for less motion.
+   */
+  .confetti {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .confetti i {
+    position: absolute;
+    top: -1.25rem;
+    width: 0.55rem;
+    height: 0.95rem;
+    border: 1.5px solid var(--ink);
+    background: var(--amber-bright);
+    opacity: 0;
+    animation: confetti-fall 3.4s ease-in 1 forwards;
+  }
+
+  .confetti i:nth-child(3n + 1) {
+    background: var(--paper);
+  }
+
+  .confetti i:nth-child(3n + 2) {
+    background: var(--gold);
+  }
 }
 
-/* Respect a reduced-motion preference: the press animation is the only motion. */
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(28rem) rotate(600deg);
+    opacity: 0;
+  }
+}
+
+/* Respect a reduced-motion preference: the press animation and the confetti. */
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;
+  }
+
+  .confetti {
+    display: none;
   }
 }
