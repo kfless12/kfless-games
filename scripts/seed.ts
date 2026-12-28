@@ -3,18 +3,12 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
-import {
-  auditLog,
-  credentials,
-  eventState,
-  images,
-  players,
-  teams,
-} from '../lib/db/schema';
+import { auditLog, credentials, eventState, images, players, teams } from '../lib/db/schema';
 import { checkImage } from '../lib/images';
 import { newJoinCode, newToken } from '../lib/credentials';
 import { fakeAvatarPng, fakeProfile, fakeTeamLogoPng } from './fake-profiles';
 import { SEED_PLAYERS, SEED_TEAMS } from './seed-data';
+import { wipeEvent } from './seed-wipe';
 import { validateRoster } from './seed-validate';
 
 loadEnv({ path: ['.env.local', '.env'], quiet: true });
@@ -23,7 +17,9 @@ loadEnv({ path: ['.env.local', '.env'], quiet: true });
  * Seeds the roster from scripts/seed-data.ts and issues everyone a credential.
  *
  * Refuses to run against a non-empty players table unless SEED_RESET=1, so it
- * cannot quietly wipe the real roster mid-event.
+ * cannot quietly wipe the real roster mid-event. A reset wipes the whole event
+ * — roster, credentials, photos, audit log, and every game and result — because
+ * none of the rest means anything once the people it referred to are gone.
  *
  * SEED_FAKE_PROFILES=1 (via `npm run db:demo`) also fills in placeholder
  * avatars, bios, and ratings so the draft board has something to show before
@@ -137,15 +133,12 @@ async function main() {
 
     await db.transaction(async (tx) => {
       if (count > 0) {
-        console.log(`SEED_RESET=1 — clearing ${count} existing player(s) and all teams`);
-        await tx.delete(auditLog);
-        await tx.delete(credentials);
-        await tx.update(players).set({ photoUrl: null });
-        await tx.update(teams).set({ logoUrl: null });
-        await tx.delete(images);
-        await tx.update(players).set({ teamId: null });
-        await tx.delete(teams);
-        await tx.delete(players);
+        console.log(
+          `SEED_RESET=1 — clearing ${count} existing player(s), all teams, and every game`,
+        );
+        // Games included: their entries cascade from teams, so a game left
+        // behind would keep a bracket with nobody in it. scripts/seed-wipe.ts.
+        await wipeEvent(tx);
       }
 
       // Players first: teams.captain_id points at a player, so the player rows

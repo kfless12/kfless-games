@@ -73,7 +73,7 @@ docker compose up --build
 | `npm run db:generate` | Generate a migration from `lib/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:seed` | Seed the roster from `scripts/seed-data.ts` |
-| `npm run db:reset` | Wipe and reseed (`SEED_RESET=1`) |
+| `npm run db:reset` | Wipe the **whole event** and reseed (`SEED_RESET=1`) — roster, links, photos, audit log, and every game and result |
 | `npm run db:demo` | Wipe, reseed, **and** fill placeholder avatars/bios/ratings |
 | `npm run db:dry-run` | A completed draft **plus** a played-out 3-day event, for looking at the UI |
 | `npm run db:backup` | `pg_dump` the whole event database into `backups/` (see [Backups](#backups)) |
@@ -183,6 +183,7 @@ scripts/
   migrate.ts         migration runner
   seed.ts            roster seeder, validates before writing
   seed-validate.ts   roster validation (pure, tested)
+  seed-wipe.ts       what a reset removes, checked against the schema (tested)
   fake-profiles.ts   deterministic placeholder avatars/bios (tested)
   seed-data.ts       THE ROSTER — replace the placeholder names here
   dry-run.ts         plays a whole 3-day event so the UI has real data
