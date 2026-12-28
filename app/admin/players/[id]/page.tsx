@@ -10,6 +10,8 @@ import { RATING_FIELDS, TEXT_FIELDS } from '@/lib/profile';
 import { isUuid } from '@/lib/uuid';
 import { PageHeader } from '@/app/ui';
 
+import { IdentityForm } from './identity-form';
+
 export const dynamic = 'force-dynamic';
 
 /** SPEC.md §9.1: the admin can edit anyone's profile. */
@@ -35,7 +37,7 @@ export default async function AdminPlayerPage({
   values.scoutingReport = player.scoutingReport;
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-6 px-5 py-10">
+    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-6 px-4 py-6">
       <PageHeader
         eyebrow="Admin · editing"
         title={player.fullName}
@@ -53,6 +55,8 @@ export default async function AdminPlayerPage({
           Pick {player.draftPickNumber} — the last pick of the draft.
         </p>
       )}
+
+      <IdentityForm playerId={player.id} fullName={player.fullName} email={player.email} />
 
       <ProfileForm
         playerId={player.id}

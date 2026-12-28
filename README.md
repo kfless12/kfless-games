@@ -369,6 +369,17 @@ Ratings render as bars rather than bare numbers, because they are self-reported
 and decorative — a precise number invites people to read them as data that feeds
 something, and it feeds nothing (CLAUDE.md invariant 7).
 
+### Fixing a name, and sending the links
+
+`/admin/players/<id>` lets the admin correct a player's **name and email**, as
+well as their card. Both come from the seed and were otherwise fixable only by
+re-seeding. Nothing else about the person changes — link, code, team and card
+all stay. Players cannot change their own; the nickname is theirs.
+
+Each row in the credential list has an **Email** button: a `mailto:` link that
+opens your own mail app with that person's link and backup code written out.
+No email service, per SPEC.md §3.2 — it is still sent from your inbox.
+
 ### Who can edit a team
 
 `/me` shows the team form via `canActForTeam()`, not a `role === 'CAPTAIN'`

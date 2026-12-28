@@ -4,7 +4,12 @@ import { revalidatePath } from 'next/cache';
 
 import type { AdminActionState } from './state';
 
+import { eq } from 'drizzle-orm';
+
 import { recordAudit } from '@/lib/audit';
+import { getDb } from '@/lib/db';
+import { players } from '@/lib/db/schema';
+import { parsePlayerIdentity } from '@/lib/profile';
 import { isUuid } from '@/lib/uuid';
 import {
   clientIp,
@@ -93,4 +98,76 @@ export async function elevate(
     return { error: 'Use your own link or code first, then come back here.', notice: null };
   }
   return { error: 'Wrong credential.', notice: null };
+}
+
+/**
+ * Corrects a player's name or email. Admin only, and logged.
+ *
+ * Both came from the seed file and could only be changed by editing it and
+ * re-seeding, which wipes every card and photo and re-issues every link — a
+ * heavy price for a misspelt surname. Nothing else about the person changes:
+ * their link, code, team and card all stay as they are.
+ */
+export async function savePlayerIdentity(
+  _previous: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const actor = await requireAdmin();
+  if (!actor) return { error: 'Not allowed.', notice: null };
+
+  const playerId = String(formData.get('playerId') ?? '');
+  if (!isUuid(playerId)) return { error: 'Missing player.', notice: null };
+
+  const parsed = parsePlayerIdentity(formData);
+  if (!parsed.ok) return { error: parsed.errors.join(' '), notice: null };
+
+  const db = getDb();
+  const [before] = await db
+    .select({ fullName: players.fullName, email: players.email })
+    .from(players)
+    .where(eq(players.id, playerId))
+    .limit(1);
+  if (!before) return { error: 'That player no longer exists.', notice: null };
+
+  if (before.fullName === parsed.values.fullName && before.email === parsed.values.email) {
+    return { error: null, notice: 'Nothing to change.' };
+  }
+
+  try {
+    await db
+      .update(players)
+      .set({ ...parsed.values, updatedAt: new Date() })
+      .where(eq(players.id, playerId));
+  } catch (error) {
+    // players_email_key. Two people on one address would make "copy all as
+    // mailto" send one of them the other's link.
+    if (mentionsConstraint(error, 'players_email_key')) {
+      return { error: 'Somebody else already has that email address.', notice: null };
+    }
+    throw error;
+  }
+
+  await recordAudit({
+    actor,
+    action: 'player.identity_update',
+    targetType: 'player',
+    targetId: playerId,
+    before,
+    after: parsed.values,
+  });
+
+  revalidatePath('/admin');
+  revalidatePath(`/admin/players/${playerId}`);
+  revalidatePath(`/players/${playerId}`);
+  return { error: null, notice: `Saved as ${parsed.values.fullName}.` };
+}
+
+/** Whether a (possibly wrapped) database error names this constraint. */
+function mentionsConstraint(error: unknown, constraint: string): boolean {
+  let current: unknown = error;
+  for (let depth = 0; current instanceof Error && depth < 5; depth += 1) {
+    if (current.message.includes(constraint)) return true;
+    current = current.cause;
+  }
+  return false;
 }

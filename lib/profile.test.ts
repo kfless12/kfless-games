@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseProfileForm, RATING_FIELDS, RATING_MAX, RATING_MIN } from './profile';
+import {
+  NAME_MAX,
+  parsePlayerIdentity,
+  parseProfileForm,
+  RATING_FIELDS,
+  RATING_MAX,
+  RATING_MIN,
+} from './profile';
 
 function form(entries: Record<string, string>): FormData {
   const data = new FormData();
@@ -98,5 +105,57 @@ describe('parseProfileForm', () => {
     assert.ok(!('isAdmin' in result.values));
     assert.ok(!('teamId' in result.values));
     assert.ok(!('draftPickNumber' in result.values));
+  });
+});
+
+describe('parsePlayerIdentity', () => {
+  it('accepts a name and an email', () => {
+    const result = parsePlayerIdentity(form({ fullName: 'Kevin Flessa', email: 'kevin@example.com' }));
+    assert.deepEqual(result, {
+      ok: true,
+      values: { fullName: 'Kevin Flessa', email: 'kevin@example.com' },
+    });
+  });
+
+  it('trims and collapses whitespace in the name', () => {
+    const result = parsePlayerIdentity(form({ fullName: '  Kevin   Flessa ', email: 'k@example.com' }));
+    assert.ok(result.ok);
+    assert.equal(result.values.fullName, 'Kevin Flessa');
+  });
+
+  // The seed lower-cases emails and the unique index is case-sensitive, so a
+  // mixed-case address here would sit alongside its own duplicate.
+  it('lower-cases the email', () => {
+    const result = parsePlayerIdentity(form({ fullName: 'Kevin', email: '  Kevin@Example.COM ' }));
+    assert.ok(result.ok);
+    assert.equal(result.values.email, 'kevin@example.com');
+  });
+
+  it('refuses a blank name', () => {
+    for (const fullName of ['', '   ']) {
+      const result = parsePlayerIdentity(form({ fullName, email: 'k@example.com' }));
+      assert.equal(result.ok, false);
+      assert.ok(!result.ok && result.errors.some((error) => /needs a name/.test(error)));
+    }
+  });
+
+  it('refuses a name that is too long, and accepts one exactly at the limit', () => {
+    const atLimit = parsePlayerIdentity(form({ fullName: 'a'.repeat(NAME_MAX), email: 'k@example.com' }));
+    assert.ok(atLimit.ok);
+    const over = parsePlayerIdentity(form({ fullName: 'a'.repeat(NAME_MAX + 1), email: 'k@example.com' }));
+    assert.equal(over.ok, false);
+  });
+
+  it('refuses things that are not email addresses', () => {
+    for (const email of ['', 'kevin', 'kevin@', '@example.com', 'kevin@example', 'kev in@example.com']) {
+      const result = parsePlayerIdentity(form({ fullName: 'Kevin', email }));
+      assert.equal(result.ok, false, JSON.stringify(email));
+    }
+  });
+
+  it('reports both problems at once', () => {
+    const result = parsePlayerIdentity(form({ fullName: '', email: 'nope' }));
+    assert.ok(!result.ok);
+    assert.equal(result.errors.length, 2);
   });
 });

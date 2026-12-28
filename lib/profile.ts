@@ -113,3 +113,44 @@ export function parseProfileForm(form: FormData): ParsedProfile {
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, values };
 }
+
+// ---------------------------------------------------------------------------
+// Name and email — admin only
+//
+// These identify a person: the name is on every roster, bracket and audit row,
+// and the email is where their link gets sent. They come from the seed, and the
+// only way to correct a typo in one was to edit the seed file and re-seed —
+// which wipes every card and re-issues every link. Players do not get to change
+// either; the nickname is theirs to play with.
+// ---------------------------------------------------------------------------
+
+export const NAME_MAX = 80;
+export const EMAIL_MAX = 200;
+
+export type PlayerIdentity = { fullName: string; email: string };
+
+export type ParsedPlayerIdentity =
+  | { ok: true; values: PlayerIdentity }
+  | { ok: false; errors: string[] };
+
+export function parsePlayerIdentity(form: FormData): ParsedPlayerIdentity {
+  const errors: string[] = [];
+
+  // Collapse runs of whitespace: "Kevin  Flessa" would otherwise sort and
+  // display as a different name from "Kevin Flessa".
+  const fullName = (text(form, 'fullName') ?? '').replace(/\s+/g, ' ');
+  if (fullName === '') errors.push('A player needs a name.');
+  else if (fullName.length > NAME_MAX) errors.push('That name is too long.');
+
+  // Lower-cased, like the seed stores them, so the unique index sees
+  // "Kev@x.com" and "kev@x.com" as the one address they are.
+  const email = (text(form, 'email') ?? '').toLowerCase();
+  if (email === '') errors.push('A player needs an email address.');
+  else if (email.length > EMAIL_MAX) errors.push('That email address is too long.');
+  else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    errors.push(`"${email}" is not an email address.`);
+  }
+
+  if (errors.length > 0) return { ok: false, errors };
+  return { ok: true, values: { fullName, email } };
+}

@@ -73,6 +73,11 @@ Given that all 17 emails are already in hand, this is the better option and the 
 - Hitting that URL sets a signed, httpOnly cookie valid for **90 days** and redirects to the dashboard. One tap, forever.
 - Tokens do **not** expire before the event ends. This is a party app; a "your link has expired" screen on Saturday night is a failure.
 - **No email service is required.** The admin page lists all 17 people with a copy-link button and a "copy all as mailto" helper. Send them once, manually, from your own inbox. Adding Resend or SES later is optional, not a prerequisite.
+
+  Each person's row also has an **Email** button: a `mailto:` link that opens
+  the admin's own mail app with that person's link and backup code already
+  written. Still sent by hand from the admin's inbox — it just replaces
+  seventeen copy-and-pastes with seventeen taps.
 - Every person is individually identified, which means the audit log (§8) and the draft history are meaningful for free.
 
 **Fallback for the day-of:** the admin page also shows a per-person 6-digit code. If someone can't find their email while standing in the yard, they enter the code at `/join` and get the same cookie. Codes are stored in plaintext deliberately so the admin can read them aloud — the threat model here is a friend being annoying, not an attacker.
@@ -582,6 +587,13 @@ rename the team afterwards.
 ### 9.1 Self-service profiles
 
 Each player fills in their own bio, ratings, and scouting report from their dashboard. The admin does not enter 17 profiles by hand. Admin can see a completion checklist and edit anyone's profile.
+
+The admin can also correct a player's **name and email** from the same screen.
+Those two come from the seed and identify the person — the name is on every
+roster, bracket and audit row, and the email is where the link is sent — so
+players cannot change them; the nickname is theirs. Before this, fixing a
+misspelt name meant editing the seed file and re-seeding, which wipes every
+card. Correcting one changes nothing else: the link, code, team and card stay.
 
 Profiles should be open for editing before the draft so the scouting cards are populated when it matters.
 

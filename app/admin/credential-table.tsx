@@ -84,6 +84,15 @@ export function CredentialTable({ rows }: { rows: CredentialRow[] }) {
                     {row.joinCode}
                   </span>
                   <CopyButton label="Copy link" value={row.joinUrl} />
+                  {/*
+                    Opens the admin's own mail app with this person's link
+                    already written — SPEC.md §3.2: "send them once, manually,
+                    from your own inbox". Seventeen taps instead of seventeen
+                    copy-and-pastes.
+                  */}
+                  <a href={mailtoFor(row)} className={BUTTON}>
+                    Email
+                  </a>
                   <form action={manageAction}>
                     <input type="hidden" name="playerId" value={row.id} />
                     <input type="hidden" name="operation" value="issue" />
@@ -152,15 +161,18 @@ function CopyButton({ label, value }: { label: string; value: string }) {
 function MailtoAllButton({ rows }: { rows: CredentialRow[] }) {
   const value = rows
     .filter((row) => row.joinUrl)
-    .map((row) => {
-      const subject = encodeURIComponent('Your kfless games link');
-      const body = encodeURIComponent(
-        `${row.fullName} —\n\nYour link, tap once and you're in for good:\n${row.joinUrl}\n\n` +
-          `If you can't find this on the day, your backup code is ${row.joinCode}.\n`,
-      );
-      return `mailto:${row.email}?subject=${subject}&body=${body}`;
-    })
+    .map(mailtoFor)
     .join('\n');
 
   return <CopyButton label="Copy all as mailto" value={value} />;
+}
+
+/** One person's link and backup code, as a ready-to-send email. */
+function mailtoFor(row: CredentialRow): string {
+  const subject = encodeURIComponent('Your kfless games link');
+  const body = encodeURIComponent(
+    `${row.fullName} —\n\nYour link, tap once and you're in for good:\n${row.joinUrl}\n\n` +
+      `If you can't find this on the day, your backup code is ${row.joinCode}.\n`,
+  );
+  return `mailto:${row.email}?subject=${subject}&body=${body}`;
 }
