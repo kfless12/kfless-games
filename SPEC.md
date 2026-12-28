@@ -1086,3 +1086,25 @@ with no winner recorded are not results and are not listed. It costs the
 dashboard two small queries per poll (§16.3 rule 5), which is why it reads only
 the newest few rows rather than the whole event.
 
+### 17.3 Points still on the table
+
+The standings say how many points one team can still win, and from which
+games: the sum, over every game that exists and has not been scored, of the
+most a single team could take from it.
+
+- By placement (every format but round robin): a team's entries filling the
+  best-paid placements, one each — first and second for a team with two
+  entries. `BEST` aggregation counts one.
+- Round robin: each of a team's entries beating every entry of every other
+  team, plus one win from each match its own entries play each other, times
+  `points_per_win`.
+
+A game with no points set is listed as such and left out of the total. Each
+team behind the leader also shows how many points back it is.
+
+It is a ceiling and nothing more. The page does not say who can still win or
+who is out: that would need the state of every bracket, and the admin adds
+games as the weekend goes (§4.3), so "cannot be caught" would hold only until
+the next one appeared. The number is derived on every read; reopening a game
+puts its points back.
+

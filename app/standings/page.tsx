@@ -5,6 +5,7 @@ import { isAdmin, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { standingsOverrides } from '@/lib/db/schema';
 import { loadHeadToHead, loadScoringData } from '@/lib/engine/submit';
+import { pointsStillAvailable, type RemainingGame } from '@/lib/points-remaining';
 import { buildLeaderboard, type ScoringGame } from '@/lib/scoring';
 import { EmptyState, PageHeader, PlacementBadge, SectionHeading, TeamMark } from '@/app/ui';
 
@@ -46,6 +47,13 @@ export default async function StandingsPage() {
   });
 
   const scoredGames = scoring.games.filter((game) => game.status === 'COMPLETE').length;
+
+  // SPEC.md §17.3. A ceiling per team from the games not yet scored.
+  const remaining = pointsStillAvailable(
+    scoring.games as unknown as RemainingGame[],
+    scoring.teams.length,
+  );
+  const leaderPoints = leaderboard[0]?.totalPoints ?? 0;
 
   /*
    * For the admin's tie-break panel: who is level on the first three
@@ -132,6 +140,9 @@ export default async function StandingsPage() {
                       {game.gameName} {game.points}
                     </span>
                   ))}
+                  {scoredGames > 0 && row.totalPoints < leaderPoints && (
+                    <span className="chip">{leaderPoints - row.totalPoints} back</span>
+                  )}
                 </span>
 
                 {row.overrideReason && (
@@ -148,6 +159,42 @@ export default async function StandingsPage() {
       <p className="text-sm text-muted">
         Tap a team for its roster and player cards.
       </p>
+
+      {remaining.games.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <SectionHeading
+            title="Still to play for"
+            aside={
+              <span className="text-sm text-muted">
+                {remaining.games.length} game{remaining.games.length === 1 ? '' : 's'} to go
+              </span>
+            }
+          />
+
+          <div className="card-quiet flex flex-col gap-2">
+            <p className="flex items-baseline gap-2">
+              <span className="text-3xl font-black tabular-nums">{remaining.perTeamMax}</span>
+              <span className="text-base font-bold">
+                point{remaining.perTeamMax === 1 ? '' : 's'} a team can still win
+              </span>
+            </p>
+
+            <p className="flex flex-wrap gap-1.5">
+              {remaining.games.map((game) => (
+                <span key={game.gameId} className="chip chip-quiet">
+                  {game.gameName} {game.max === null ? '— points not set' : game.max}
+                </span>
+              ))}
+            </p>
+
+            <p className="text-sm text-muted">
+              The most one team could add from the games on the board that have not been scored
+              {remaining.unpriced > 0 && ', leaving out any with no points set yet'}. More games
+              can still be added.
+            </p>
+          </div>
+        </section>
+      )}
 
       {isAdmin(identity) && (
         <OverrideForm

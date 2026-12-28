@@ -796,6 +796,14 @@ ago — each linking to its match. It is read from the match rows on every poll
 (`lib/feed.ts`), so there is nothing to keep in step and an undone result just
 stops being listed.
 
+### Points still on the table
+
+Under the leaderboard: the most one team can still win from the games that have
+not been scored, game by game, and how many points each team is behind the
+leader. It is a ceiling, worked out in `lib/points-remaining.ts` and checked
+against the real round-robin schedule. It never says a team is out — more games
+can be added at any time.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from
