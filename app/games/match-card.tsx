@@ -159,8 +159,10 @@ export function MatchCard({
     setEditing(false);
   }
 
+  // "Played", not "Final": the last round of a bracket is titled Final, and a
+  // round-one card wearing that word reads as if it were the final.
   const chip = complete
-    ? { text: 'Final', className: 'chip chip-quiet' }
+    ? { text: 'Played', className: 'chip chip-quiet' }
     : live
       ? { text: 'On now', className: 'chip chip-amber' }
       : playable

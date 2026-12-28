@@ -102,7 +102,7 @@ export async function submitResult(
   }
 
   revalidate(outcome.gameId);
-  // A first report needs no words: the card turning to "Final" says it. An edit
+  // A first report needs no words: the card turning to "Played" says it. An edit
   // does — "scores changed", or how many later matches a new winner cleared.
   return { error: null, notice: outcome.wasEdit ? outcome.notice : null };
 }
