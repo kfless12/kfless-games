@@ -184,6 +184,10 @@ The unit that actually competes. **This table was missing from the previous spec
 - Beer pong generates 2 entries per team (8 entries).
 - Entries are generated when the admin sets a game to `SCHEDULED`.
 - Captains may optionally assign which of their players fill each entry. Not required.
+- `label` is a snapshot written when the entries are generated. It is **not**
+  what gets displayed: a captain can rename the team afterwards (§9.2), so every
+  screen builds the entry's name from the team's current name and takes only the
+  entry letter ("A", "B") from the stored label.
 
 Assignment happens in the lineup console at `/games/<id>/lineup` — a captain
 sees their own team, the admin sees all four. It stays **optional** and nothing

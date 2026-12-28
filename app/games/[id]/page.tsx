@@ -10,7 +10,7 @@ import { MatchCard, type MatchCardData } from '@/app/games/match-card';
 import { isAdmin, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { entries, gameResults, games, matchParticipants, matches, players, teams } from '@/lib/db/schema';
-import { shortEntryLabel } from '@/lib/entries';
+import { fullEntryLabel, shortEntryLabel } from '@/lib/entries';
 import { authorizeSubmission, roundRobinStandings } from '@/lib/engine/submit';
 import { FORMAT_LABELS, formatPointsMatrix, type GameFormat } from '@/lib/games';
 import { isUuid } from '@/lib/uuid';
@@ -103,6 +103,18 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
     );
   };
 
+  /*
+   * The full label, from the team's current name. entries.label is a snapshot
+   * from when the bracket was built; SPEC.md §9.2 lets a captain rename the
+   * team afterwards, and the old name must not linger on the cards.
+   */
+  const labelFor = (entryId: string | null): string | null => {
+    if (!entryId) return null;
+    const entry = entryById.get(entryId);
+    if (!entry) return null;
+    return fullEntryLabel({ label: entry.label, teamName: entry.teamName }, wholeTeamGame);
+  };
+
   const participants =
     allMatches.length > 0
       ? await db
@@ -128,7 +140,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
       const entry = participant.entryId ? entryById.get(participant.entryId) : undefined;
       return {
         entryId: participant.entryId,
-        label: entry?.label ?? null,
+        label: labelFor(participant.entryId),
         shortLabel: shortLabelFor(participant.entryId),
         teamName: entry?.teamName ?? null,
         teamColor: entry?.teamColor ?? null,
@@ -170,7 +182,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
         const entry = participant.entryId ? entryById.get(participant.entryId) : undefined;
         return {
           entryId: participant.entryId ?? '',
-          label: entry?.label ?? 'Unknown',
+          label: labelFor(participant.entryId) ?? 'Unknown',
           teamColor: entry?.teamColor ?? null,
           placement: participant.rank,
           rawScore: participant.score,
@@ -205,7 +217,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
   const ties: TiedEntry[][] = (rr?.outcome.unresolvedTies ?? []).map((group) =>
     group.map((entryId) => ({
       entryId,
-      label: entryById.get(entryId)?.label ?? 'Unknown',
+      label: labelFor(entryId) ?? 'Unknown',
       teamColor: entryById.get(entryId)?.teamColor ?? null,
     })),
   );
@@ -293,7 +305,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
                     style={{ backgroundColor: entry?.teamColor ?? 'transparent' }}
                   />
                   <span className="min-w-0 flex-1 truncate font-bold">
-                    {entry?.label ?? 'Unknown'}
+                    {labelFor(result.entryId) ?? 'Unknown'}
                   </span>
                   <span className="shrink-0 text-lg font-black tabular-nums">
                     {result.pointsAwarded}
@@ -332,7 +344,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
                     style={{ backgroundColor: entry?.teamColor ?? 'transparent' }}
                   />
                   <span className="min-w-0 flex-1 truncate font-bold">
-                    {entry?.label ?? 'Unknown'}
+                    {labelFor(row.entryId) ?? 'Unknown'}
                   </span>
                   <span className="shrink-0 text-sm tabular-nums text-muted">
                     {row.wins}W {row.losses}L &middot; {row.differential > 0 ? '+' : ''}

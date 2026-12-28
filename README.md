@@ -396,6 +396,12 @@ The tag comes from `teams.draft_position`, never from the stored entry label:
 labels are snapshots taken at generation time, and a captain renaming the team
 afterwards would leave the old name inside them.
 
+The full labels on match cards, tables and placings work the same way —
+`fullEntryLabel()` builds "Cup Checkers — B" from the team's current name and
+takes only the letter from the stored label. Before that, a renamed team kept
+its old name on every card until the bracket was rebuilt, which is refused once
+anything has been played.
+
 ### Who can report, and who can start
 
 `authorizeSubmission()` grants the admin, either captain in the match, and — in

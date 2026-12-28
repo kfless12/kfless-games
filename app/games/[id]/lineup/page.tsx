@@ -6,7 +6,7 @@ import { EmptyState, PageHeader, SectionHeading, TeamMark } from '@/app/ui';
 import { canActForTeam, isAdmin, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { entries, games, players, teams } from '@/lib/db/schema';
-import { shortEntryLabel } from '@/lib/entries';
+import { fullEntryLabel, shortEntryLabel } from '@/lib/entries';
 import { isUuid } from '@/lib/uuid';
 
 import { EntryForm, type LineupPlayer } from './entry-form';
@@ -143,7 +143,11 @@ export default async function LineupPage({ params }: { params: Promise<{ id: str
                     key={entry.id}
                     entry={{
                       id: entry.id,
-                      label: entry.label,
+                      // The team's current name, not the snapshot (§9.2).
+                      label: fullEntryLabel(
+                        { label: entry.label, teamName: team.name },
+                        wholeTeamGame,
+                      ),
                       shortLabel:
                         shortEntryLabel(
                           {

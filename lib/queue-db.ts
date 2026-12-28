@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db';
 import { entries, games, matchParticipants, matches, players, teams } from '@/lib/db/schema';
-import { shortEntryLabel } from '@/lib/entries';
+import { fullEntryLabel, shortEntryLabel } from '@/lib/entries';
 import type { MatchStatus, QueueMatch } from '@/lib/queue';
 
 /**
@@ -79,11 +79,16 @@ export async function loadQueueMatches(): Promise<QueueMatch[]> {
   const sidesByMatch = new Map<string, QueueMatch['sides']>();
   for (const side of sides) {
     const playerIds = side.playerIds ?? [];
+    const wholeTeam = wholeTeamByMatch.get(side.matchId) ?? false;
     sidesByMatch.set(side.matchId, [
       ...(sidesByMatch.get(side.matchId) ?? []),
       {
         entryId: side.entryId,
-        label: side.label,
+        // From the team's current name, not the snapshot in entries.label.
+        label:
+          side.entryId === null
+            ? null
+            : fullEntryLabel({ label: side.label, teamName: side.teamName }, wholeTeam),
         shortLabel:
           side.entryId === null
             ? null
@@ -97,7 +102,7 @@ export async function loadQueueMatches(): Promise<QueueMatch[]> {
                     .map((id) => nameById.get(id))
                     .filter((name): name is string => name !== undefined),
                 },
-                wholeTeamByMatch.get(side.matchId) ?? false,
+                wholeTeam,
               ),
         teamId: side.teamId,
         teamName: side.teamName,

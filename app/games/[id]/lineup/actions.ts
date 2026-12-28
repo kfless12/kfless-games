@@ -6,7 +6,8 @@ import { revalidatePath } from 'next/cache';
 import { recordAudit } from '@/lib/audit';
 import { canActForTeam, identify } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { entries, games, players } from '@/lib/db/schema';
+import { entries, games, players, teams } from '@/lib/db/schema';
+import { fullEntryLabel } from '@/lib/entries';
 import { isUuid } from '@/lib/uuid';
 
 import type { LineupState } from './state';
@@ -68,9 +69,21 @@ export async function saveLineup(
     return fail('That game is finished. Its lineup is history now.');
   }
 
+  // Messages name the entry by the team's current name, not the snapshot in
+  // entries.label, which goes stale when a captain renames the team (§9.2).
+  const [team] = await db
+    .select({ name: teams.name })
+    .from(teams)
+    .where(eq(teams.id, entry.teamId))
+    .limit(1);
+  const wholeTeamGame = game.entriesPerTeam === 1;
+  const nameOf = (label: string) =>
+    fullEntryLabel({ label, teamName: team?.name ?? null }, wholeTeamGame);
+  const entryName = nameOf(entry.label);
+
   if (game.entrySize !== null && chosen.length > game.entrySize) {
     return fail(
-      `${entry.label} holds ${game.entrySize} player${game.entrySize === 1 ? '' : 's'}.`,
+      `${entryName} holds ${game.entrySize} player${game.entrySize === 1 ? '' : 's'}.`,
     );
   }
 
@@ -101,7 +114,9 @@ export async function saveLineup(
     for (const sibling of siblings) {
       const clash = chosen.find((playerId) => (sibling.playerIds ?? []).includes(playerId));
       if (clash) {
-        return fail(`Someone there is already in ${sibling.label}. Take them out first.`);
+        // Everyone chosen is on this team (checked above), so a sibling entry
+        // holding one of them is this team's too — same name.
+        return fail(`Someone there is already in ${nameOf(sibling.label)}. Take them out first.`);
       }
     }
   }
@@ -127,6 +142,6 @@ export async function saveLineup(
 
   return {
     error: null,
-    notice: chosen.length === 0 ? `${entry.label} cleared.` : `${entry.label} saved.`,
+    notice: chosen.length === 0 ? `${entryName} cleared.` : `${entryName} saved.`,
   };
 }

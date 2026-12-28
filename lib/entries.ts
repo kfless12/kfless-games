@@ -75,6 +75,28 @@ export function teamTag(draftPosition: number | null): string | null {
 }
 
 /**
+ * The full form: "Team One — A", or just "Team One" in a whole-team game.
+ *
+ * Built from the team's CURRENT name. The stored label is a snapshot taken when
+ * the tournament was generated, and SPEC.md §9.2 lets a captain rename the team
+ * at any time — "team name is used everywhere the team appears". Showing the
+ * stored label left the old name on every match card, table and placing for
+ * the rest of the event. Only the entry letter is read from the stored label,
+ * because that is the one part of it that cannot go stale.
+ */
+export function fullEntryLabel(
+  entry: Pick<EntryIdentity, 'label' | 'teamName'>,
+  wholeTeam: boolean,
+): string {
+  if (!entry.teamName) return entry.label ?? '—';
+  if (wholeTeam) return entry.teamName;
+
+  const letter = entryLetter(entry.label);
+  // No letter to carry over, so the stored label is the best there is.
+  return letter ? `${entry.teamName} — ${letter}` : (entry.label ?? entry.teamName);
+}
+
+/**
  * The short form.
  *
  * - Whole-team game (one entry per team): the team name. There is no ambiguity

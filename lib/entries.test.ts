@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { displayNames, entryLetter, firstNameOf, shortEntryLabel, teamTag } from './entries';
+import {
+  displayNames,
+  entryLetter,
+  firstNameOf,
+  fullEntryLabel,
+  shortEntryLabel,
+  teamTag,
+} from './entries';
 
 describe('entryLetter', () => {
   it('takes the letter off a generated label', () => {
@@ -147,5 +154,44 @@ describe('shortEntryLabel', () => {
       ),
       '—',
     );
+  });
+});
+
+/*
+ * SPEC.md §9.2: a captain may rename the team at any time, and the name is used
+ * everywhere the team appears. The stored entry label is a snapshot from when
+ * the bracket was built, so showing it kept the old name on every match card.
+ */
+describe('fullEntryLabel', () => {
+  it('uses the team name as it is now, not the one in the stored label', () => {
+    assert.equal(
+      fullEntryLabel({ label: 'Team One — B', teamName: 'Cup Checkers' }, false),
+      'Cup Checkers — B',
+    );
+  });
+
+  it('is just the team name in a whole-team game', () => {
+    assert.equal(fullEntryLabel({ label: 'Team One', teamName: 'Cup Checkers' }, true), 'Cup Checkers');
+  });
+
+  it('keeps the entry letter when the old name had a dash of its own', () => {
+    assert.equal(
+      fullEntryLabel({ label: 'Salt — Pepper — C', teamName: 'Renamed' }, false),
+      'Renamed — C',
+    );
+  });
+
+  it('matches the stored label when nothing was renamed', () => {
+    assert.equal(fullEntryLabel({ label: 'Team Two — A', teamName: 'Team Two' }, false), 'Team Two — A');
+  });
+
+  it('falls back to the stored label when the team is unknown', () => {
+    assert.equal(fullEntryLabel({ label: 'Team One — A', teamName: null }, false), 'Team One — A');
+    assert.equal(fullEntryLabel({ label: null, teamName: null }, false), '—');
+  });
+
+  it('falls back to the stored label when it carries no letter to keep', () => {
+    assert.equal(fullEntryLabel({ label: 'Something odd', teamName: 'Cup Checkers' }, false), 'Something odd');
+    assert.equal(fullEntryLabel({ label: null, teamName: 'Cup Checkers' }, false), 'Cup Checkers');
   });
 });
