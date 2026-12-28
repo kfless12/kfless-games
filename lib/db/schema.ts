@@ -463,6 +463,48 @@ export const images = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// album_photos — SPEC.md §17.8
+//
+// The shared album: one row per photo a guest added. The bytes are an ordinary
+// `images` row, so they are validated, stored and served by the same code as a
+// player photo (SPEC.md §9.3), and a row here is only who added it, what they
+// called it, and whether it has been taken down.
+//
+// Taking a photo down sets hidden_at; nothing is deleted, so it can be put
+// back (CLAUDE.md: every destructive action needs an undo). hidden_by records
+// who did it, because a guest may restore a photo they hid themselves but not
+// one the admin took down.
+// ---------------------------------------------------------------------------
+
+export const albumPhotos = pgTable(
+  'album_photos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    imageId: uuid('image_id')
+      .notNull()
+      .references(() => images.id, { onDelete: 'cascade' }),
+    uploadedBy: uuid('uploaded_by')
+      .notNull()
+      .references(() => players.id, { onDelete: 'cascade' }),
+    caption: text('caption'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    hiddenBy: uuid('hidden_by').references(() => players.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    uniqueIndex('album_photos_image_id_key').on(table.imageId),
+    index('album_photos_created_at_idx').on(table.createdAt),
+    index('album_photos_uploaded_by_idx').on(table.uploadedBy),
+    // Mirrors lib/album.ts.
+    check(
+      'album_photos_caption_shape',
+      sql`${table.caption} is null
+        or (btrim(${table.caption}) <> '' and char_length(${table.caption}) <= 120)`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // standings_overrides
 //
 // NOT IN SPEC.md §4. Required by SPEC.md §6.5's fifth global tie-breaker:

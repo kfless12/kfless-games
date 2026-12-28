@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 
+import { canSeeAlbumPhoto } from '@/lib/album';
 import { identify } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { images } from '@/lib/db/schema';
+import { albumPhotos, images } from '@/lib/db/schema';
 import { isUuid } from '@/lib/uuid';
 
 /*
@@ -23,18 +24,48 @@ export const dynamic = 'force-dynamic';
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  if (!(await identify())) return new Response('Not found', { status: 404 });
+  const identity = await identify();
+  if (!identity) return new Response('Not found', { status: 404 });
 
   // Postgres raises on a malformed uuid, so filter before querying.
   if (!isUuid(id)) return new Response('Not found', { status: 404 });
 
   const [image] = await getDb()
-    .select({ bytes: images.bytes, mimeType: images.mimeType, byteSize: images.byteSize })
+    .select({
+      bytes: images.bytes,
+      mimeType: images.mimeType,
+      byteSize: images.byteSize,
+      // Null for a player photo or a logo, which have no album row.
+      albumUploadedBy: albumPhotos.uploadedBy,
+      albumHiddenAt: albumPhotos.hiddenAt,
+      albumHiddenBy: albumPhotos.hiddenBy,
+    })
     .from(images)
+    .leftJoin(albumPhotos, eq(albumPhotos.imageId, images.id))
     .where(eq(images.id, id))
     .limit(1);
 
   if (!image) return new Response('Not found', { status: 404 });
+
+  /*
+   * An album photo that has been taken down (SPEC.md §17.8) is still stored,
+   * and its address is in the page source of everyone who saw it. Taking it
+   * down has to mean it stops being served, so only whoever added it and the
+   * admin can still fetch it. Same 404 as a photo that does not exist.
+   */
+  if (
+    image.albumUploadedBy !== null &&
+    !canSeeAlbumPhoto(
+      { personId: identity.personId, role: identity.role },
+      {
+        uploadedBy: image.albumUploadedBy,
+        hiddenAt: image.albumHiddenAt,
+        hiddenBy: image.albumHiddenBy,
+      },
+    )
+  ) {
+    return new Response('Not found', { status: 404 });
+  }
 
   return new Response(new Uint8Array(image.bytes), {
     headers: {

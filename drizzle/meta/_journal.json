@@ -71,6 +71,13 @@
       "when": 1798474620661,
       "tag": "0009_awards_reveal",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798475206024,
+      "tag": "0010_album",
+      "breakpoints": true
     }
   ]
 }

@@ -394,3 +394,70 @@ describe('the announcement on event_state', () => {
     );
   });
 });
+
+/*
+ * SPEC.md §17.8. Each statement brings its own image row: the album may be
+ * empty on the database under test, and nothing here is kept.
+ */
+describe('album_photos', () => {
+  const PLAYER = `(select id from players order by full_name limit 1)`;
+  // The smallest row the images constraints accept; the bytes are never read.
+  const NEW_IMAGE = `insert into images (id, mime_type, bytes, byte_size, width, height)
+    values ('00000000-0000-4000-8000-0000000000a1', 'image/jpeg', '\\x00', 1, 1, 1)`;
+  const IMAGE_ID = `'00000000-0000-4000-8000-0000000000a1'`;
+
+  it('takes a photo with a caption, and one without', async () => {
+    await expectAccepted([
+      NEW_IMAGE,
+      `insert into album_photos (image_id, uploaded_by, caption) values (${IMAGE_ID}, ${PLAYER}, 'The winning shot')`,
+    ]);
+    await expectAccepted([
+      NEW_IMAGE,
+      `insert into album_photos (image_id, uploaded_by) values (${IMAGE_ID}, ${PLAYER})`,
+    ]);
+  });
+
+  it('refuses a caption past 120 characters, or one that is only spaces', async () => {
+    await expectRejected(
+      [
+        NEW_IMAGE,
+        `insert into album_photos (image_id, uploaded_by, caption) values (${IMAGE_ID}, ${PLAYER}, repeat('x', 121))`,
+      ],
+      'album_photos_caption_shape',
+    );
+    await expectRejected(
+      [
+        NEW_IMAGE,
+        `insert into album_photos (image_id, uploaded_by, caption) values (${IMAGE_ID}, ${PLAYER}, '   ')`,
+      ],
+      'album_photos_caption_shape',
+    );
+  });
+
+  it('holds one album row to one image', async () => {
+    await expectRejected(
+      [
+        NEW_IMAGE,
+        `insert into album_photos (image_id, uploaded_by) values (${IMAGE_ID}, ${PLAYER})`,
+        `insert into album_photos (image_id, uploaded_by) values (${IMAGE_ID}, ${PLAYER})`,
+      ],
+      'album_photos_image_id_key',
+    );
+  });
+
+  // scripts/seed-wipe.ts empties `images` and relies on this to empty the album.
+  it('goes when its image goes', async () => {
+    const result = await attempt(
+      NEW_IMAGE,
+      `insert into album_photos (image_id, uploaded_by) values (${IMAGE_ID}, ${PLAYER})`,
+      `select count(*)::int as n from album_photos where image_id = ${IMAGE_ID}`,
+      `delete from images where id = ${IMAGE_ID}`,
+      `select count(*)::int as n from album_photos where image_id = ${IMAGE_ID}`,
+    );
+    assert.ok(result.ok, !result.ok ? result.error : '');
+    // The transition, not just the end state: it was there, and then it was not.
+    assert.deepEqual(result.ok && result.all[2], [{ n: 1 }]);
+    assert.deepEqual(result.ok && result.all[4], [{ n: 0 }]);
+  });
+});
+

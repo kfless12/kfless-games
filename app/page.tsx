@@ -357,6 +357,15 @@ export default async function Dashboard() {
         </ol>
       </section>
 
+      {/* SPEC.md §17.8. A plain link: counting the photos would be a query on every poll. */}
+      <Link href="/album" className="card-quiet flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-lg font-black leading-tight">Photo album</span>
+          <span className="block text-sm text-muted">Everyone&apos;s photos of the weekend. Add yours.</span>
+        </span>
+        <span className="shrink-0 text-sm font-black uppercase tracking-wide underline">Open</span>
+      </Link>
+
       {isAdmin(identity) && (
         <Link href="/admin" className="btn w-full">
           Admin console

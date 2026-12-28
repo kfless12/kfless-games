@@ -1201,3 +1201,51 @@ introduced as "And with the final pick" and wears the Mister Irrelevant chip
 Display only: the rule for when to announce is `lib/draft-announce.ts`, and no
 request is made for it beyond the poll the board was already doing.
 
+### 17.8 The shared album
+
+`/album` is everyone's photos of the weekend in one place, newest first, two
+dozen to a page. Any signed-in guest can add one with an optional caption.
+
+**Where the bytes go.** Into `images`, exactly like a player photo (§9.3):
+`bytea` in Postgres, validated from the bytes, served by `/api/images/<id>`. An
+`album_photos` row (migration `0010`) holds who added it, the caption, and
+whether it has been taken down. No object storage and no server-side image
+library — §12 stands.
+
+That is a bigger ask of Postgres than §9.3 measured for, so the album has
+caps of its own, all enforced on the server whatever the browser did:
+
+- **Twelve photos a person**, counted inside the transaction that stores one,
+  with that person's row locked so two uploads at once cannot both be the
+  twelfth. Photos they have taken down still count — otherwise taking one down
+  would hand the slot back.
+- **600 KB and 1600px a photo**, against 5 MB and 2000px for a player photo.
+  The browser shrinks to 1280px first and keeps trying smaller until it is
+  under; a client that skips that is refused. Seventeen people at the limit is
+  about 120 MB at the very worst, and a realistic weekend is a few tens.
+- JPEG, PNG or WebP by magic bytes, as everywhere. A caption is one line of at
+  most 120 characters.
+
+**Taking a photo down.** Whoever added it, or the admin, can take a photo
+down; nothing is deleted, so it can be put back (every destructive action has
+an undo). The admin can put anything back. A guest can put back a photo they
+took down themselves, but not one the admin took down — or taking one down
+would mean nothing. A photo that is down is listed only to its owner and the
+admin, and the image route stops serving its bytes to anyone else: the address
+is in the page source of everyone who saw it, so hiding the tile alone would
+not be taking it down.
+
+Every add, take-down and put-back is audited. A roster reset empties the album
+with the images it rides on.
+
+The page is not polled. It is somewhere people go, and re-rendering it every
+ten seconds for whoever left it open would spend requests (§16.3 rule 5) on
+nothing.
+
+### 17.9 Side contests
+
+Not a feature — a use of one. A `RANKED_FFA` game (§6.4) is "rank the four
+teams and pay by placement", which is also a best-costume contest, a best team
+name, or a relay somebody made up on Saturday. Add it as a game with a small
+points matrix, schedule it, and record the finishing order.
+

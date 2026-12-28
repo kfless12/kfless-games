@@ -844,6 +844,30 @@ name, team colour, pick number — within the five-second poll. Tap anywhere or
 wait seven seconds. It never replays picks made before the board was opened,
 skips an undo, and gives the last pick its Mister Irrelevant moment.
 
+### The shared album
+
+`/album`, linked from the dashboard: anyone signed in can add photos, with an
+optional caption, and everyone sees them newest first. Tap a photo for the full
+size.
+
+- **Twelve photos each**, and a photo is shrunk in the browser to 1280px and
+  under 600 KB before it is sent. The server enforces both regardless
+  (`lib/album.ts`).
+- **Take down** hides a photo; nothing is deleted. You can put your own back.
+  If the admin takes one down, only the admin can put it back — and a photo
+  that is down stops being served to everyone else, not just hidden from the
+  page.
+- Photos you have taken down still count toward your twelve.
+
+They are stored in Postgres with the profile photos (migration `0010`), so the
+backup contains them and grows with them: a full album is tens of megabytes.
+
+### Side contests
+
+Best costume, best team name, a relay somebody invented on Saturday: add it in
+`/admin/games` as a **free-for-all** with a small points matrix, schedule it,
+and record the order the four teams finished in. Nothing new to learn.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from
@@ -930,7 +954,8 @@ just `npm run cf:deploy`.
 `npm run db:migrate` is safe to run every time — it applies only what the
 database has not had yet. Run it before every deploy that follows a `git pull`:
 one command applies whatever is new (`0007` the pick-order constraint, `0008`
-the announcement, `0009` the awards switch, and anything after).
+the announcement, `0009` the awards switch, `0010` the album, and anything
+after).
 
 ### Getting in as admin once it is deployed
 

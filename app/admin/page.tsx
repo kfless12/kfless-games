@@ -111,6 +111,9 @@ export default async function AdminPage() {
         <Link href="/awards" className="btn">
           Awards
         </Link>
+        <Link href="/album" className="btn">
+          Album
+        </Link>
       </nav>
 
       <AnnouncementForm current={eventState?.announcement ?? null} />
