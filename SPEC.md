@@ -1073,3 +1073,16 @@ is shown before a first decided match.
 This reads the ratings; it is not read by anything. §4.1 stands: scouting
 ratings never feed scoring, seeding or matchmaking.
 
+### 17.2 Latest results
+
+The dashboard lists the five newest results under the live queue: "Team Two —
+A beat Team One — B", the game, how long ago, and the score when one was
+entered. A row links to that match's card (§7.2's deep link); a heat reads
+"Team One won the heat" and links to its game.
+
+There is no feed table. The list is the newest completed match rows, read each
+time, so an undone result is gone from it on the next poll. Byes and matches
+with no winner recorded are not results and are not listed. It costs the
+dashboard two small queries per poll (§16.3 rule 5), which is why it reads only
+the newest few rows rather than the whole event.
+

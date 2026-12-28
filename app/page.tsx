@@ -2,12 +2,15 @@ import { eq } from 'drizzle-orm';
 import Link from 'next/link';
 
 import { Poller } from '@/app/poller';
+import { ResultsFeed } from '@/app/results-feed';
 import { isAdmin, requireIdentity } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { players, standingsOverrides, teams } from '@/lib/db/schema';
 import { loadDraftState, readEventState } from '@/lib/draft-state';
 import { loadHeadToHead, loadScoringData } from '@/lib/engine/submit';
+import { buildFeed } from '@/lib/feed';
 import { matchHref } from '@/lib/game-view';
+import { loadMatchFacts } from '@/lib/match-facts-db';
 import {
   buildStationQueues,
   describeSides,
@@ -23,6 +26,9 @@ import { buildLeaderboard, type ScoringGame } from '@/lib/scoring';
 import { EmptyState, EventMark, PlacementBadge, SectionHeading, TeamMark } from '@/app/ui';
 
 export const dynamic = 'force-dynamic';
+
+/** How many results the dashboard's "latest" list shows. */
+const FEED_LENGTH = 5;
 
 /**
  * The player dashboard. SPEC.md §7.2 makes this the landing page for anyone with
@@ -49,26 +55,34 @@ export default async function Dashboard() {
    */
   const db = getDb();
 
-  const [queueMatches, scoring, headToHead, overrides, eventState, meRows] = await Promise.all([
-    loadQueueMatches(db),
-    loadScoringData(db),
-    loadHeadToHead(db),
-    db.select().from(standingsOverrides),
-    readEventState(db),
-    db
-      .select({
-        fullName: players.fullName,
-        photoUrl: players.photoUrl,
-        profileComplete: players.profileComplete,
-        isCaptain: players.isCaptain,
-        teamName: teams.name,
-      })
-      .from(players)
-      .leftJoin(teams, eq(players.teamId, teams.id))
-      .where(eq(players.id, identity.personId))
-      .limit(1),
-  ]);
+  const [queueMatches, scoring, headToHead, overrides, eventState, recentFacts, meRows] =
+    await Promise.all([
+      loadQueueMatches(db),
+      loadScoringData(db),
+      loadHeadToHead(db),
+      db.select().from(standingsOverrides),
+      readEventState(db),
+      // The newest few only. A few more than are shown, because a bye is a
+      // finished match too and is not news (lib/feed.ts drops it).
+      loadMatchFacts(db, { limit: FEED_LENGTH + 4 }),
+      db
+        .select({
+          fullName: players.fullName,
+          photoUrl: players.photoUrl,
+          profileComplete: players.profileComplete,
+          isCaptain: players.isCaptain,
+          teamName: teams.name,
+        })
+        .from(players)
+        .leftJoin(teams, eq(players.teamId, teams.id))
+        .where(eq(players.id, identity.personId))
+        .limit(1),
+    ]);
   const me = meRows[0];
+
+  const feed = buildFeed(recentFacts, FEED_LENGTH);
+  // One "now" for the page, so every row's "3 min ago" agrees.
+  const now = new Date();
 
   const queues = buildStationQueues(queueMatches);
   /*
@@ -288,6 +302,13 @@ export default async function Dashboard() {
           </ul>
         )}
       </section>
+
+      {feed.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <SectionHeading title="Latest results" />
+          <ResultsFeed items={feed} now={now} />
+        </section>
+      )}
 
       <section className="flex flex-col gap-2">
         <SectionHeading

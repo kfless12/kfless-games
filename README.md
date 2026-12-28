@@ -789,6 +789,13 @@ themselves, and from three matches on calls it **Oversold**, **Sandbagger** or
 It reads the ratings and feeds nothing — they still never touch scoring,
 seeding or matchmaking.
 
+### Latest results
+
+The dashboard shows the five newest results — who beat whom, at what, how long
+ago — each linking to its match. It is read from the match rows on every poll
+(`lib/feed.ts`), so there is nothing to keep in step and an undone result just
+stops being listed.
+
 ## Images
 
 Player photos and team logos live in Postgres as `bytea` and are served from
