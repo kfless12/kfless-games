@@ -76,7 +76,7 @@ export default async function AlbumPage({
         ) : (
           <ul className="grid grid-cols-2 gap-3">
             {album.photos.map((photo) => (
-              <li key={photo.id} className="flex flex-col gap-1">
+              <li key={photo.id} className="flex min-w-0 flex-col gap-1">
                 <Tile photo={photo} now={now} />
                 {may(photo, 'hide') && <PhotoAction photoId={photo.id} operation="hide" />}
               </li>
@@ -112,7 +112,7 @@ export default async function AlbumPage({
           </p>
           <ul className="mt-3 grid grid-cols-2 gap-3">
             {album.hidden.map((photo) => (
-              <li key={photo.id} className="flex flex-col gap-1">
+              <li key={photo.id} className="flex min-w-0 flex-col gap-1">
                 <Tile photo={photo} now={now} />
                 {may(photo, 'restore') ? (
                   <PhotoAction photoId={photo.id} operation="restore" />
@@ -151,7 +151,14 @@ function Tile({ photo, now }: { photo: AlbumPhoto; now: Date }) {
           className="aspect-square w-full rounded-lg border-2 border-ink bg-foam object-cover"
         />
       </a>
-      {photo.caption && <p className="text-sm font-bold leading-snug">{photo.caption}</p>}
+      {/*
+        A caption can be 120 characters with no space in it. Without this it
+        does not wrap: it widens its column, and the whole album scrolls
+        sideways for everyone.
+      */}
+      {photo.caption && (
+        <p className="text-sm font-bold leading-snug [overflow-wrap:anywhere]">{photo.caption}</p>
+      )}
       <p className="text-xs font-bold uppercase tracking-wide text-muted">
         {who}
         {when && <> &middot; {when}</>}

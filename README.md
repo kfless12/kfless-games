@@ -808,6 +808,10 @@ A player's card shows the record next to the average of the ratings they gave
 themselves, and from three matches on calls it **Oversold**, **Sandbagger** or
 **As advertised**. Team pages show each player's record on the roster.
 
+Results belong to an entry, and an entry's players are whoever is in its
+lineup now — change a lineup mid-bracket and that entry's earlier results move
+with it.
+
 It reads the ratings and feeds nothing — they still never touch scoring,
 seeding or matchmaking.
 
@@ -876,9 +880,10 @@ size.
   under 600 KB before it is sent. The server enforces both regardless
   (`lib/album.ts`).
 - **Take down** hides a photo; nothing is deleted. You can put your own back.
-  If the admin takes one down, only the admin can put it back — and a photo
-  that is down stops being served to everyone else, not just hidden from the
-  page.
+  If the admin takes one down, only the admin can put it back. A photo that is
+  down is gone from the album and cannot be fetched by anyone who had not
+  already seen it — but a phone that already loaded it keeps its cached copy.
+  Take a photo down quickly if it matters.
 - Photos you have taken down still count toward your twelve.
 
 They are stored in Postgres with the profile photos (migration `0010`), so the

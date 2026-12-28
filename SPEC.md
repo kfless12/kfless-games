@@ -1064,7 +1064,8 @@ Postgres, driven through a browser:
   form, queue controls, result edits.
 
 What it costs, against rule 5: the dashboard reads two more small queries a
-poll for the results feed and nothing for the announcement. The big screen is
+poll for the results feed and nothing for the announcement; the queue page
+reads one small row a poll for the announcement. The big screen is
 one more poller, at 15 seconds. The album is not polled; a page of it is up to
 24 image requests the first time a phone opens it and none after, since images
 are cached for good.
@@ -1101,6 +1102,12 @@ Who a result belongs to:
 
 Byes, free-for-all heats and matches with no winner recorded count for nothing.
 
+A result belongs to the entry, and the entry's players are whoever is in its
+lineup now. A captain who changes a lineup halfway through a bracket (§4.4
+allows it until the game is complete) moves that entry's earlier wins and
+losses to the new players with it. The app does not keep who was in an entry
+match by match, and for a weekend of beer pong it does not need to.
+
 A player's card sets the record beside the number they gave themselves: the
 mean of their eight ratings against the percentage of matches they have won,
 both on a 0-100 scale. From three matches on, a gap of 25 or more either way
@@ -1120,7 +1127,10 @@ entered. A row links to that match's card (§7.2's deep link); a heat reads
 
 There is no feed table. The list is the newest completed match rows, read each
 time, so an undone result is gone from it on the next poll. Byes and matches
-with no winner recorded are not results and are not listed. It costs the
+with no winner recorded are not results and are not listed — and a bye is left
+out by the query itself, before the limit is applied: a bye is stamped with
+the moment its bracket is built, so a bracket with byes would otherwise fill
+the top of "the newest few" the instant it was scheduled. It costs the
 dashboard two small queries per poll (§16.3 rule 5), which is why it reads only
 the newest few rows rather than the whole event.
 
@@ -1138,7 +1148,10 @@ most a single team could take from it.
   `points_per_win`.
 
 A game with no points set is listed as such and left out of the total. Each
-team behind the leader also shows how many points back it is.
+team behind the leader also shows how many points back it is. The ceiling is
+read from each game's configuration as it stands; the admin can still change
+a scheduled game's entries per team (§4.3), and the figure follows the setting
+rather than the bracket already built.
 
 It is a ceiling and nothing more. The page does not say who can still win or
 who is out: that would need the state of every bracket, and the admin adds
@@ -1156,8 +1169,11 @@ poll (§7.3) — nothing is pushed, in keeping with §12.
 - Plain text, up to 280 characters and four lines, rendered as text and never
   as markup.
 - Stored on `event_state` — two columns on the single row the dashboard reads
-  on every poll anyway, so showing it costs no query — with check constraints
-  mirroring the limits (migration `0008`).
+  on every poll anyway, so showing it there costs no query; the queue page
+  reads that row once per poll for it — with check constraints mirroring the
+  limits (migration `0008`).
+- Long words wrap. A pasted link is one long word, and it must not widen
+  every dashboard.
 - Admin only, enforced in the action, and audited with the text it replaced.
   Taking a message down leaves the words in the box, so putting it back is one
   tap; the audit log has every earlier one.
@@ -1216,6 +1232,14 @@ pencil:
 Records are §17.1's. An award with nobody qualifying is simply not shown. While
 any game is unscored the page says the results are not final.
 
+A margin is the size of the gap between the two scores, whichever side has the
+larger number: bracket scores are not checked against the winner, and some
+games are won by the lower score.
+
+What the reveal hides is the awards. The things they are made from are not
+secret and are not meant to be: records are on team pages and the Oversold
+and Sandbagger labels are on player cards all weekend.
+
 None of this is an input to anything. It reads the ratings; §4.1 stands.
 
 ### 17.7 "The pick is in"
@@ -1230,7 +1254,9 @@ introduced as "And with the final pick" and wears the Mister Irrelevant chip
   not replay the draft.
 - Several picks between two polls announce the latest only.
 - An undo (§5.4) is not announced and withdraws an announcement still on
-  screen. The pick that replaces it carries the same number and is announced.
+  screen. The pick that replaces it carries the same number and is announced —
+  including when the undo and the re-pick both land between two polls, so the
+  board only ever sees the same pick number with a different player in it.
 - A tap anywhere, Escape, or seven seconds takes it away. Nothing about the
   draft waits on it — it is not a clock (§12), and the captain who picks next
   is never held behind it.
@@ -1268,9 +1294,18 @@ down; nothing is deleted, so it can be put back (every destructive action has
 an undo). The admin can put anything back. A guest can put back a photo they
 took down themselves, but not one the admin took down — or taking one down
 would mean nothing. A photo that is down is listed only to its owner and the
-admin, and the image route stops serving its bytes to anyone else: the address
-is in the page source of everyone who saw it, so hiding the tile alone would
-not be taking it down.
+admin, and the image route refuses its bytes to anyone else, so knowing the
+address is not enough to fetch it.
+
+What that cannot do is reach into a phone. Images are served to be cached for
+good (§9.3) — that is what makes an album of two hundred photos cheap — so a
+browser that already loaded a photo keeps its copy and never asks again. A
+photo that is taken down is gone from the album for everyone and unavailable
+to anyone who had not seen it; it is not recalled from the devices that had.
+Nothing could do that: they might equally have saved it.
+
+A caption wraps wherever it has to. Without that, one long word in a caption
+widens its column and the whole album scrolls sideways.
 
 Every add, take-down and put-back is audited. A roster reset empties the album
 with the images it rides on.

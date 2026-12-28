@@ -25,6 +25,9 @@ const ATTEMPTS: { edge: number; quality: number }[] = [
   { edge: 800, quality: 0.7 },
 ];
 
+/** What the server accepts (lib/images.ts), for a photo sent without shrinking. */
+const SENDABLE = ['image/jpeg', 'image/png', 'image/webp'];
+
 async function shrink(file: File): Promise<File> {
   // createImageBitmap applies EXIF orientation, so phone photos are not sideways.
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -114,11 +117,20 @@ function Fields({ pending }: { pending: boolean }) {
       setPreview(URL.createObjectURL(small));
       setStatus(`Ready — ${Math.round(small.size / 1024)} KB`);
     } catch {
-      // Could not be read or could not be made small enough. Say so here rather
-      // than sending something the server is going to refuse.
-      if (inputRef.current) inputRef.current.value = '';
-      setPreview(null);
-      setStatus('That photo could not be used. Try a different one.');
+      /*
+       * The browser could not shrink it — an old one without createImageBitmap,
+       * say. A photo that is already small enough goes as it is, the same as
+       * the profile photo picker does; the server still checks it. Anything
+       * else is turned down here rather than sent to be refused.
+       */
+      if (chosen.size <= ALBUM_MAX_BYTES && SENDABLE.includes(chosen.type)) {
+        setPreview(URL.createObjectURL(chosen));
+        setStatus(`Could not shrink this one — sending as it is, ${Math.round(chosen.size / 1024)} KB`);
+      } else {
+        if (inputRef.current) inputRef.current.value = '';
+        setPreview(null);
+        setStatus('That photo could not be used. Try a different one.');
+      }
     } finally {
       setBusy(false);
     }

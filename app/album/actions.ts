@@ -121,7 +121,7 @@ export async function changeAlbumPhoto(
 
   // The state it was authorised against is part of the condition, so two taps
   // racing cannot leave it hidden "by" whoever came second.
-  await db
+  const changed = await db
     .update(albumPhotos)
     .set(
       operation === 'hide'
@@ -133,7 +133,20 @@ export async function changeAlbumPhoto(
         eq(albumPhotos.id, photoId),
         operation === 'hide' ? isNull(albumPhotos.hiddenAt) : isNotNull(albumPhotos.hiddenAt),
       ),
-    );
+    )
+    .returning({ id: albumPhotos.id });
+
+  /*
+   * Nothing changed: somebody else got there between the read above and this
+   * write. Saying "taken down" anyway was wrong in the one case it matters —
+   * the admin and the uploader tapping together, the uploader's landing first.
+   * The admin was told it was done and it was logged as theirs, but the photo
+   * was down "by" the uploader, who could put it straight back.
+   */
+  if (changed.length === 0) {
+    revalidatePath('/album');
+    return fail('Somebody else changed that photo a moment ago. Have another look.');
+  }
 
   await recordAudit(
     {

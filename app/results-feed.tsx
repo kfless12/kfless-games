@@ -32,7 +32,7 @@ export function ResultsFeed({ items, now }: { items: FeedItem[]; now: Date }) {
                 style={{ backgroundColor: item.winnerColor }}
               />
               <span className="min-w-0 flex-1">
-                <span className="block font-bold leading-tight underline">
+                <span className="block font-bold leading-tight underline [overflow-wrap:anywhere]">
                   {feedHeadline(item)}
                 </span>
                 <span className="block text-xs font-bold uppercase leading-snug tracking-wide text-muted">

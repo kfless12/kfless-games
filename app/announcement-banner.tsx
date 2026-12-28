@@ -20,12 +20,17 @@ export function AnnouncementBanner({
   const when = timeAgo(postedAt ?? null, now);
 
   return (
-    <section role="status" className="card-hot">
+    /*
+      A labelled region, not role="status". A live region is read out again
+      every time its text changes, and "3 min ago" changes every minute.
+    */
+    <section aria-label="Announcement" className="card-hot">
       <p className="eyebrow">
         Announcement{when && <> &middot; {when}</>}
       </p>
+      {/* overflow-wrap: a pasted link is one long word and would widen every dashboard. */}
       <p
-        className={`mt-1 whitespace-pre-line font-black leading-tight ${
+        className={`mt-1 whitespace-pre-line font-black leading-tight [overflow-wrap:anywhere] ${
           size === 'screen' ? 'text-3xl' : 'text-lg'
         }`}
       >
