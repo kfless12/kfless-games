@@ -6,10 +6,11 @@ loadEnv({ path: ['.env.local', '.env'], quiet: true });
  * A full dry run of the event. SPEC.md §14, Phase 7: "a dry run with fake
  * results across all three days."
  *
- * Builds a plausible three-day schedule, plays every match, scores every game,
- * and leaves one game mid-play so the queue and the "you're up" banner have
- * something live to show. Deterministic, so the state is reproducible and
- * screenshots stay comparable.
+ * Builds a plausible three-day schedule and plays days one and two to the
+ * end. Day three is left in progress — one bracket half-played, one heat
+ * waiting to start — so the queue, the "you're up" banner and a game's "play
+ * now" list all have something live in them. Deterministic, so the state is
+ * reproducible and screenshots stay comparable.
  *
  *   npm run db:dry-run
  *
@@ -30,6 +31,13 @@ type Plan = {
   pointsPerWin?: number;
   /** Left unplayed, so the queue has something on it. */
   leaveLive?: boolean;
+  /**
+   * Play this many matches, start the next one, and stop there. A game left
+   * half-played is what the app looks like for most of the weekend — "play
+   * now" on its page, a result to fix, a bracket with gaps — and a dry run
+   * where everything is finished shows none of it.
+   */
+  leaveAfter?: number;
 };
 
 const PLAN: Plan[] = [
@@ -73,6 +81,7 @@ const PLAN: Plan[] = [
     station: 'Driveway',
     day: 3,
     pointsMatrix: { '1': 120, '2': 80, '3': 50, '4': 30 },
+    leaveAfter: 1,
   },
   {
     name: 'Boat Race',
@@ -201,8 +210,12 @@ async function main() {
       const reported = await reportFfaResult(identity, { matchId: heat.id, placements: order });
       if (!reported.ok) console.error(`  ${plan.name}: ${reported.error}`);
     } else {
-      // Play every ready match until none are left.
+      // Play every ready match until none are left, or until this game's
+      // leaveAfter says to stop.
+      let played = 0;
       for (let guard = 0; guard < 80; guard += 1) {
+        if (plan.leaveAfter !== undefined && played >= plan.leaveAfter) break;
+
         const ready = await db
           .select({ id: matches.id })
           .from(matches)
@@ -236,6 +249,22 @@ async function main() {
           console.error(`  ${plan.name}: ${reported.error}`);
           break;
         }
+        played += 1;
+      }
+
+      if (plan.leaveAfter !== undefined) {
+        // Start whatever is next, so the queue shows it as now playing.
+        const [next] = await db
+          .select({ id: matches.id })
+          .from(matches)
+          .where(and(eq(matches.gameId, game.id), eq(matches.status, 'READY')))
+          .orderBy(asc(matches.round), asc(matches.slot))
+          .limit(1);
+        if (next) {
+          await db.update(matches).set({ status: 'IN_PROGRESS' }).where(eq(matches.id, next.id));
+        }
+        console.log(`  ${plan.name}: ${played} played, left mid-game at ${plan.station}`);
+        continue;
       }
     }
 
@@ -393,7 +422,7 @@ async function main() {
 
   console.log('');
   console.log('dry run complete:', summary);
-  console.log('Three days scheduled; one game left on so the queue has something to show.');
+  console.log('Three days scheduled; day three is left mid-play so the queue has something to show.');
 
   process.exit(0);
 }

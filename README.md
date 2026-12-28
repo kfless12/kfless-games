@@ -75,7 +75,7 @@ docker compose up --build
 | `npm run db:seed` | Seed the roster from `scripts/seed-data.ts` |
 | `npm run db:reset` | Wipe the **whole event** and reseed (`SEED_RESET=1`) — roster, links, photos, audit log, and every game and result |
 | `npm run db:demo` | Wipe, reseed, **and** fill placeholder avatars/bios/ratings |
-| `npm run db:dry-run` | A completed draft **plus** a played-out 3-day event, for looking at the UI |
+| `npm run db:dry-run` | A completed draft **plus** a 3-day event played up to the middle of day three, for looking at the UI |
 | `npm run db:backup` | `pg_dump` the whole event database into `backups/` (see [Backups](#backups)) |
 | `npm run db:studio` | Drizzle Studio |
 | `npm run cf:build` | Build the Cloudflare Worker (SPEC.md §16) |
@@ -276,10 +276,14 @@ played, so a finished beer pong bracket reads 14/14, not 14/15.
 npm run db:dry-run
 ```
 
-Runs the draft to completion and then plays a whole three-day event from a fixed
-seed: 13 picks in snake order, 6 games across all four formats, 32 matches, 30
-played, one left live so the queue and the "you're up" banner have something in
-them. Deterministic, so a rerun gives identical data.
+Runs the draft to completion and then plays a three-day event from a fixed
+seed: 13 picks in snake order, 6 games across all four formats, 32 matches, 28
+played. Days one and two are finished and scored. Day three is left in progress
+— a single-elimination bracket half-played and a heat on — so the queue, the
+"you're up" banner and a game's "play now" list all have something in them.
+That is what the app looks like for most of the weekend, and a dry run where
+everything is finished shows none of it. Deterministic, so a rerun gives
+identical data.
 
 The draft order comes from `lib/draft.ts`, not from anything invented in the
 script, so the seeded board is the same snake order a live draft would produce —

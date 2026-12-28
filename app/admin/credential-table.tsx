@@ -174,5 +174,8 @@ function mailtoFor(row: CredentialRow): string {
     `${row.fullName} —\n\nYour link, tap once and you're in for good:\n${row.joinUrl}\n\n` +
       `If you can't find this on the day, your backup code is ${row.joinCode}.\n`,
   );
-  return `mailto:${row.email}?subject=${subject}&body=${body}`;
+  // The address is encoded too: an "?" or "&" in it would otherwise be read as
+  // the start of the query and could add a header of its own.
+  const to = encodeURIComponent(row.email).replace(/%40/g, '@');
+  return `mailto:${to}?subject=${subject}&body=${body}`;
 }

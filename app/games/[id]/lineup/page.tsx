@@ -21,15 +21,17 @@ export const dynamic = 'force-dynamic';
  * event the admin will end up doing it for whoever has not.
  */
 export default async function LineupPage({ params }: { params: Promise<{ id: string }> }) {
+  // Identity first, so an unidentified visitor cannot tell a real id from a
+  // made-up one.
+  const identity = await requireIdentity();
+  const admin = isAdmin(identity);
+
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
   const db = getDb();
   const [game] = await db.select().from(games).where(eq(games.id, id)).limit(1);
   if (!game) notFound();
-
-  const identity = await requireIdentity();
-  const admin = isAdmin(identity);
 
   const [gameEntries, teamRows] = await Promise.all([
     db

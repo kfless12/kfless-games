@@ -46,15 +46,17 @@ export default async function GamePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ match?: string }>;
 }) {
+  // Identity first: a visitor with no credential gets the join screen whether
+  // or not the id exists, rather than a 404 that says which ids are real.
+  const identity = await requireIdentity();
+  const admin = isAdmin(identity);
+
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
   const db = getDb();
   const [game] = await db.select().from(games).where(eq(games.id, id)).limit(1);
   if (!game) notFound();
-
-  const identity = await requireIdentity();
-  const admin = isAdmin(identity);
 
   // The match a link from the queue pointed at, if any (lib/game-view.ts).
   const { match: focusRaw } = await searchParams;
