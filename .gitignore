@@ -43,6 +43,11 @@ next-env.d.ts
 # committed template, actual .env files stay ignored above
 !.env.example
 
+# the real roster: 17 people's names and emails, and this repo is public.
+# scripts/roster-file.test.ts checks these lines are still here.
+*[Rr]oster*.csv
+!scripts/roster-example.csv
+
 # database dumps from scripts/backup.sh
 /backups/
 

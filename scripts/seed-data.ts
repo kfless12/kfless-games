@@ -2,9 +2,10 @@
  * The roster. SPEC.md §1: exactly 17 players, exactly 4 teams, 4 captains.
  *
  * ============================================================================
- * PLACEHOLDER DATA. Replace every name, email, team name, colour and motto
- * below with the real ones before the event. Nothing else needs to change —
- * scripts/seed.ts reads only this file.
+ * PLACEHOLDER DATA, and it stays that way. This repository is public: never
+ * put a real name or email in this file. The real roster goes in a gitignored
+ * CSV that scripts/seed.ts reads when ROSTER_FILE is set — see
+ * scripts/roster-example.csv for the shape.
  * ============================================================================
  *
  * Rules the seed script enforces, so a typo here fails loudly:
