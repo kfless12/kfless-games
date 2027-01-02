@@ -1,0 +1,18 @@
+full_name,email,nickname,captain,admin,team_name,team_color,pick_order
+Captain One,captain1@example.com,,yes,yes,Team One,#b91c1c,1
+Captain Two,captain2@example.com,,yes,,Team Two,#1d4ed8,2
+Captain Three,captain3@example.com,,yes,,Team Three,#15803d,3
+Captain Four,captain4@example.com,,yes,,Team Four,#a16207,4
+Player Five,player5@example.com,,,,,,
+Player Six,player6@example.com,,,,,,
+Player Seven,player7@example.com,,,,,,
+Player Eight,player8@example.com,,,,,,
+Player Nine,player9@example.com,,,,,,
+Player Ten,player10@example.com,,,,,,
+Player Eleven,player11@example.com,,,,,,
+Player Twelve,player12@example.com,,,,,,
+Player Thirteen,player13@example.com,,,,,,
+Player Fourteen,player14@example.com,,,,,,
+Player Fifteen,player15@example.com,,,,,,
+Player Sixteen,player16@example.com,,,,,,
+Player Seventeen,player17@example.com,,,,,,

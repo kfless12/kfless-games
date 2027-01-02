@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { config as loadEnv } from 'dotenv';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -7,6 +9,7 @@ import { auditLog, credentials, eventState, images, players, teams } from '../li
 import { checkImage } from '../lib/images';
 import { newJoinCode, newToken } from '../lib/credentials';
 import { fakeAvatarPng, fakeProfile, fakeTeamLogoPng } from './fake-profiles';
+import { parseRosterCsv } from './roster-file';
 import { SEED_PLAYERS, SEED_TEAMS } from './seed-data';
 import { wipeEvent } from './seed-wipe';
 import { validateRoster } from './seed-validate';
@@ -14,7 +17,9 @@ import { validateRoster } from './seed-validate';
 loadEnv({ path: ['.env.local', '.env'], quiet: true });
 
 /*
- * Seeds the roster from scripts/seed-data.ts and issues everyone a credential.
+ * Seeds the roster and issues everyone a credential. The roster is the CSV named
+ * by ROSTER_FILE, or the placeholders in scripts/seed-data.ts without one. The
+ * real names only ever live in that CSV, which is gitignored.
  *
  * Refuses to run against a non-empty players table unless SEED_RESET=1, so it
  * cannot quietly wipe the real roster mid-event. A reset wipes the whole event
@@ -31,13 +36,24 @@ loadEnv({ path: ['.env.local', '.env'], quiet: true });
  * app-issued one.
  */
 
-function validate() {
-  const problems = validateRoster(SEED_PLAYERS, SEED_TEAMS);
-  if (problems.length === 0) return;
+function loadRoster() {
+  const file = process.env.ROSTER_FILE;
+  const source = file ?? 'scripts/seed-data.ts (placeholders)';
+  const roster = file
+    ? parseRosterCsv(readFileSync(file, 'utf8'))
+    : { players: SEED_PLAYERS, teams: SEED_TEAMS, problems: [] };
 
-  console.error('scripts/seed-data.ts is not valid:');
-  for (const problem of problems) console.error(`  - ${problem}`);
-  process.exit(1);
+  // A file that did not parse would only repeat itself as a wrong player count.
+  const problems =
+    roster.problems.length > 0 ? roster.problems : validateRoster(roster.players, roster.teams);
+  if (problems.length > 0) {
+    console.error(`${source} is not valid:`);
+    for (const problem of problems) console.error(`  - ${problem}`);
+    process.exit(1);
+  }
+
+  console.log(`roster: ${source}`);
+  return roster;
 }
 
 
@@ -108,7 +124,7 @@ async function fillFakeProfiles(
 }
 
 async function main() {
-  validate();
+  const roster = loadRoster();
 
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -146,7 +162,7 @@ async function main() {
       const insertedPlayers = await tx
         .insert(players)
         .values(
-          SEED_PLAYERS.map((player) => ({
+          roster.players.map((player) => ({
             fullName: player.fullName,
             nickname: player.nickname ?? null,
             email: player.email.toLowerCase(),
@@ -161,7 +177,7 @@ async function main() {
       const insertedTeams = await tx
         .insert(teams)
         .values(
-          SEED_TEAMS.map((team) => ({
+          roster.teams.map((team) => ({
             name: team.name,
             colorHex: team.colorHex,
             motto: team.motto ?? null,
