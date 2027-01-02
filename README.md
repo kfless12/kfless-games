@@ -19,12 +19,13 @@ Everything below is explained further down; this is the order to do it in.
 
 **Once, before anyone gets a link**
 
-1. Put the real roster in `scripts/seed-data.ts`: 17 names and emails, the 4
-   teams, who captains which, and who is the admin.
+1. Copy `scripts/roster-example.csv` to `roster.csv` and fill it in: 17 names
+   and emails, who is the admin, and on each captain's row their team's name,
+   colour (`#rrggbb`) and pick order.
 
-   That file is tracked by git. **If the GitHub repository is public,
-   committing it publishes 17 people's names and email addresses.** Make the
-   repository private first, or load the roster and leave the file uncommitted.
+   **This repository is public, so the real names and emails go only in that
+   file.** Git ignores any CSV with "roster" in its name. Keep the word in the
+   name, and never put a real person in `scripts/seed-data.ts`.
 2. Migrate the live database and load the roster. Use the **direct**
    (non-pooling) URL for both:
 
@@ -33,8 +34,11 @@ Everything below is explained further down; this is the order to do it in.
    ```
 
    ```bash
-   DATABASE_URL='<direct url>' npm run db:reset
+   ROSTER_FILE=roster.csv DATABASE_URL='<direct url>' npm run db:reset
    ```
+
+   It prints `roster: roster.csv`. Without `ROSTER_FILE` it loads the
+   placeholder names.
 
    `db:reset` wipes the whole event — roster, links, photos, games, results.
    It is for now. After people have filled in cards, fix things in the app
@@ -144,7 +148,7 @@ docker compose up --build
 | `npm run db:up` / `db:down` | Start / stop the compose Postgres |
 | `npm run db:generate` | Generate a migration from `lib/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations |
-| `npm run db:seed` | Seed the roster from `scripts/seed-data.ts` |
+| `npm run db:seed` | Seed the placeholder roster, or the CSV named by `ROSTER_FILE` |
 | `npm run db:reset` | Wipe the **whole event** and reseed (`SEED_RESET=1`) — roster, links, photos, audit log, and every game and result |
 | `npm run db:demo` | Wipe, reseed, **and** fill placeholder avatars/bios/ratings |
 | `npm run db:dry-run` | A completed draft **plus** a 3-day event played up to the middle of day three, for looking at the UI |
@@ -274,7 +278,9 @@ scripts/
   seed-validate.ts   roster validation (pure, tested)
   seed-wipe.ts       what a reset removes, checked against the schema (tested)
   fake-profiles.ts   deterministic placeholder avatars/bios (tested)
-  seed-data.ts       THE ROSTER — replace the placeholder names here
+  seed-data.ts       the placeholder roster
+  roster-file.ts     reads the real roster from a gitignored CSV (tested)
+  roster-example.csv the shape of that CSV
   dry-run.ts         plays a whole 3-day event so the UI has real data
 public/logo.svg      the event mark, hand-authored SVG
 ```
@@ -545,8 +551,8 @@ exact failure the short form exists to prevent.
 
 **Placeholder-roster caveat:** every seeded name is "Player Seven" / "Captain
 One", so first names all render as "Player" or "Captain". The format is right
-for real names; the demo data is what makes it read badly. Replacing the roster
-in `scripts/seed-data.ts` fixes it.
+for real names; the demo data is what makes it read badly. Loading the real
+roster with `ROSTER_FILE` fixes it.
 
 The tag comes from `teams.draft_position`, never from the stored entry label:
 labels are snapshots taken at generation time, and a captain renaming the team
