@@ -139,7 +139,7 @@ docker compose up --build
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm test` | All tests (needs the compose Postgres up, migrated **and seeded** — the database tests mutate seeded rows inside a rolled-back transaction) |
-| `npm run test:unit` | Pure-logic tests only, no database |
+| `npm run test:unit` | Pure-logic tests only, no database (skips every test file that imports `pg`) |
 | `npm run test:watch` | Tests in watch mode |
 | `npm run db:up` / `db:down` | Start / stop the compose Postgres |
 | `npm run db:generate` | Generate a migration from `lib/db/schema.ts` |
