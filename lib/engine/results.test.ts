@@ -1428,13 +1428,23 @@ describe('round robin scores by wins, not placement (SPEC.md §6.3)', () => {
    * `select … from entries` — no ORDER BY — and matching the result to the
    * stored matches by (round, slot). That only works while the entries come
    * back in the order they were generated in, and Postgres makes no such
-   * promise: any UPDATE to an entry row stores the new version somewhere else.
+   * promise: any UPDATE to an entry row can store the new version somewhere else.
    * Saving a lineup is such an update. After one, every regenerated pairing
    * named the wrong two entries, and the wins, the table and the points were
    * all computed for matches nobody played.
    */
   describe('after the entry rows have been rewritten', () => {
-    /** Rewrites entry rows until an unordered read returns them in a new order. */
+    /**
+     * Rewrites entry rows until an unordered read returns them in a new order.
+     *
+     * The update has to change an INDEXED column. Saving a lineup does not, so
+     * Postgres can keep the new version on the same page and leave the index
+     * pointing at the old spot (a "HOT" update): a sequential scan then sees the
+     * row move, but a read through an index on game_id does not. Which of the
+     * two the planner picks depends on whether the table has been vacuumed or
+     * analyzed lately, so a lineup-style update only worked some of the time.
+     * `label` is indexed, so changing it moves the row for both kinds of read.
+     */
     async function scrambleEntryOrder(client: import('pg').PoolClient, gameId: string) {
       const read = async () =>
         (await client.query('select id from entries where game_id = $1', [gameId])).rows.map(
@@ -1442,9 +1452,10 @@ describe('round robin scores by wins, not placement (SPEC.md §6.3)', () => {
         );
 
       const before = await read();
-      for (const entryId of before) {
-        // What saving a lineup does: same data, new row version.
-        await client.query(`update entries set player_ids = '{}' where id = $1`, [entryId]);
+      // Last one first: if Postgres reuses free space ahead of these rows, that
+      // alone reorders them. If it appends instead, moving the next one does.
+      for (const entryId of [...before.slice(-1), ...before.slice(0, -1)]) {
+        await client.query(`update entries set label = 'zzz ' || label where id = $1`, [entryId]);
         if ((await read()).join() !== before.join()) return;
       }
       assert.fail('could not change the physical order of the entries — the test proves nothing');
